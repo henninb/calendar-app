@@ -5,7 +5,7 @@ import TaskPanel from '../TaskPanel'
 
 const baseTask = {
   id: 1, title: 'Fix the login bug', description: 'Users cannot log in',
-  priority: 'high', status: 'in_progress',
+  important: true, urgent: true, status: 'in_progress',
   due_date: '2099-06-01', estimated_minutes: 60,
   assignee_id: null, category_id: null, recurrence: 'none',
   subtasks: [],
@@ -118,18 +118,18 @@ describe('TaskPanel — create flow', () => {
     )
   })
 
-  it('calls onCreateTask with correct priority from buttons', async () => {
+  it('calls onCreateTask with importance and urgency from the toggles', async () => {
     const onCreateTask = vi.fn().mockResolvedValue(undefined)
     renderPanel({ mode: 'create', onCreateTask })
 
     fireEvent.change(screen.getByPlaceholderText('Task title'), {
       target: { value: 'Test' },
     })
-    fireEvent.click(screen.getByText('High'))
+    fireEvent.click(screen.getByRole('button', { name: 'Urgent' }))
     fireEvent.click(screen.getByText('Create Task'))
 
     expect(onCreateTask).toHaveBeenCalledWith(
-      expect.objectContaining({ priority: 'high' })
+      expect.objectContaining({ important: true, urgent: true })
     )
   })
 
@@ -431,31 +431,32 @@ describe('TaskPanel — recurrence and category in save payload', () => {
   })
 })
 
-// ── Priority buttons ──────────────────────────────────────────────────────────
+// ── Importance / urgency toggles ─────────────────────────────────────────────
 
-describe('TaskPanel — priority buttons', () => {
-  it('default priority is Medium in create mode', () => {
+describe('TaskPanel — importance & urgency', () => {
+  function create(click: (RegExp | string)[] = []) {
     const onCreateTask = vi.fn().mockResolvedValue(undefined)
     renderPanel({ mode: 'create', onCreateTask })
-    fireEvent.change(screen.getByPlaceholderText('Task title'), {
-      target: { value: 'Test' },
-    })
+    fireEvent.change(screen.getByPlaceholderText('Task title'), { target: { value: 'Test' } })
+    for (const name of click) fireEvent.click(screen.getByRole('button', { name }))
     fireEvent.click(screen.getByText('Create Task'))
-    expect(onCreateTask).toHaveBeenCalledWith(
-      expect.objectContaining({ priority: 'medium' })
+    return onCreateTask
+  }
+
+  it('defaults to important, not urgent (Schedule)', () => {
+    expect(create()).toHaveBeenCalledWith(expect.objectContaining({ important: true, urgent: false }))
+    expect(screen.getByText('Schedule')).toBeInTheDocument()
+  })
+
+  it('unchecking Important and leaving Urgent off is Eliminate', () => {
+    expect(create([/Important/])).toHaveBeenCalledWith(
+      expect.objectContaining({ important: false, urgent: false })
     )
   })
 
-  it('clicking Low button updates priority to low', async () => {
-    const onCreateTask = vi.fn().mockResolvedValue(undefined)
-    renderPanel({ mode: 'create', onCreateTask })
-    fireEvent.change(screen.getByPlaceholderText('Task title'), {
-      target: { value: 'Test' },
-    })
-    fireEvent.click(screen.getByText('Low'))
-    fireEvent.click(screen.getByText('Create Task'))
-    expect(onCreateTask).toHaveBeenCalledWith(
-      expect.objectContaining({ priority: 'low' })
+  it('urgent but not important is Delegate', () => {
+    expect(create([/Important/, 'Urgent'])).toHaveBeenCalledWith(
+      expect.objectContaining({ important: false, urgent: true })
     )
   })
 })

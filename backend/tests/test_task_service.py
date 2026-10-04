@@ -169,7 +169,7 @@ def test_cancel_tasks_for_occurrence_cancels_todo_tasks(db: Session, category: C
     task = Task(
         occurrence_id=occ.id,
         title="To cancel",
-        priority=Priority.medium,
+        important=True,
         due_date=occ.occurrence_date,
         status=TaskStatus.todo,
     )
@@ -187,7 +187,7 @@ def test_cancel_tasks_for_occurrence_cancels_in_progress(db: Session, category: 
     task = Task(
         occurrence_id=occ.id,
         title="In progress",
-        priority=Priority.medium,
+        important=True,
         due_date=occ.occurrence_date,
         status=TaskStatus.in_progress,
     )
@@ -205,7 +205,7 @@ def test_cancel_tasks_for_occurrence_skips_done_tasks(db: Session, category: Cat
     task = Task(
         occurrence_id=occ.id,
         title="Already done",
-        priority=Priority.medium,
+        important=True,
         due_date=occ.occurrence_date,
         status=TaskStatus.done,
     )
@@ -223,7 +223,7 @@ def test_cancel_tasks_for_occurrence_skips_already_cancelled(db: Session, catego
     task = Task(
         occurrence_id=occ.id,
         title="Already cancelled",
-        priority=Priority.medium,
+        important=True,
         due_date=occ.occurrence_date,
         status=TaskStatus.cancelled,
     )
@@ -511,3 +511,10 @@ def test_archive_old_tasks_skips_active_tasks(db: Session, category: Category) -
     assert count == 0
     db.refresh(active)
     assert active.is_archived is False
+
+
+def test_quadrant_from_priority_maps_event_priority() -> None:
+    from app.services.task_generation import quadrant_from_priority
+    assert quadrant_from_priority(Priority.high) == {"important": True, "urgent": True}
+    assert quadrant_from_priority(Priority.medium) == {"important": True, "urgent": False}
+    assert quadrant_from_priority(Priority.low) == {"important": False, "urgent": False}

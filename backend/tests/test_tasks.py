@@ -390,20 +390,28 @@ def test_update_task_estimated_minutes(client: TestClient, task: dict) -> None:
     assert resp.json()["estimated_minutes"] == 45
 
 
-def test_task_priority_stored(client: TestClient, category: Category) -> None:
+def test_task_quadrant_stored(client: TestClient, category: Category) -> None:
     resp = client.post("/api/tasks", json={
-        "title": "High priority",
+        "title": "Do now",
         "category_id": category.id,
-        "priority": "high",
+        "important": True,
+        "urgent": True,
     })
     assert resp.status_code == 201
-    assert resp.json()["priority"] == "high"
+    assert resp.json()["important"] is True
+    assert resp.json()["urgent"] is True
 
 
-def test_update_task_priority(client: TestClient, task: dict) -> None:
-    resp = client.patch(f"/api/tasks/{task['id']}", json={"priority": "low"})
+def test_task_quadrant_defaults_to_important_not_urgent(client: TestClient, task: dict) -> None:
+    assert task["important"] is True
+    assert task["urgent"] is False
+
+
+def test_update_task_quadrant(client: TestClient, task: dict) -> None:
+    resp = client.patch(f"/api/tasks/{task['id']}", json={"important": False, "urgent": True})
     assert resp.status_code == 200
-    assert resp.json()["priority"] == "low"
+    assert resp.json()["important"] is False
+    assert resp.json()["urgent"] is True
 
 
 # ── include_terminal flag ─────────────────────────────────────────────────────

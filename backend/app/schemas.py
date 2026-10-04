@@ -283,7 +283,8 @@ class TaskBase(BaseModel):
     title: str = Field(..., max_length=255)
     description: str | None = Field(None, max_length=4096)
     status: TaskStatus = TaskStatus.todo
-    priority: Priority = Priority.medium
+    important: bool = True
+    urgent: bool = False
     assignee_id: int | None = None
     category_id: int | None = None
     due_date: date | None = None
@@ -302,7 +303,8 @@ class TaskUpdate(BaseModel):
     title: str | None = Field(None, max_length=255)
     description: str | None = Field(None, max_length=4096)
     status: TaskStatus | None = None
-    priority: Priority | None = None
+    important: bool | None = None
+    urgent: bool | None = None
     assignee_id: int | None = None
     category_id: int | None = None
     due_date: date | None = None

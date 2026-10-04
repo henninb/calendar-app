@@ -31,7 +31,7 @@ vi.mock('@dnd-kit/utilities', () => ({
 
 const BASE_TASK: Task = {
   id: 1, title: 'Buy groceries', description: null,
-  priority: 'medium', status: 'todo',
+  important: true, urgent: false, status: 'todo',
   due_date: '2099-12-31', estimated_minutes: null,
   assignee_id: null, assignee: null,
   category_id: null, category: null,
@@ -899,3 +899,24 @@ describe('TaskCard — subtask row with 0 subtasks', () => {
   })
 })
 
+
+describe('TaskCard — quadrant quick edit', () => {
+  it('clicking the stripe opens a popover and toggling Urgent patches the task', () => {
+    const { cbs } = renderCard({ important: true, urgent: false })
+    fireEvent.click(screen.getByLabelText('Change importance and urgency'))
+    fireEvent.click(screen.getByRole('button', { name: 'Urgent' }))
+    expect(cbs.onPatchTask).toHaveBeenCalledWith(1, { urgent: true })
+  })
+
+  it('toggling Important off patches important: false', () => {
+    const { cbs } = renderCard({ important: true, urgent: true })
+    fireEvent.click(screen.getByLabelText('Change importance and urgency'))
+    fireEvent.click(screen.getByRole('button', { name: /Important/ }))
+    expect(cbs.onPatchTask).toHaveBeenCalledWith(1, { important: false })
+  })
+
+  it('is not offered on completed tasks', () => {
+    renderCard({ status: 'done' })
+    expect(screen.queryByLabelText('Change importance and urgency')).toBeNull()
+  })
+})

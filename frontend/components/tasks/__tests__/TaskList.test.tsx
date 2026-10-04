@@ -55,7 +55,7 @@ const baseTask = {
   id: 1,
   title: 'Weekly chore',
   description: null,
-  priority: 'medium',
+  important: true, urgent: false,
   status: 'todo',
   due_date: '2020-01-07',
   estimated_minutes: null,
@@ -654,10 +654,10 @@ describe('TaskList — sort field via toolbar', () => {
 
     fireEvent.click(screen.getByTitle('Sort tasks'))
     // Multiple "Priority" elements exist (sort option + filter label) — click the button
-    const priorityBtn = screen.getAllByText('Priority').find(el => el.tagName === 'BUTTON')!
+    const priorityBtn = screen.getAllByText('Importance & urgency').find(el => el.tagName === 'BUTTON')!
     fireEvent.click(priorityBtn)
 
-    expect(screen.getByTitle('Sort tasks')).toHaveTextContent('Priority')
+    expect(screen.getByTitle('Sort tasks')).toHaveTextContent('Importance & urgency')
   })
 
   it('switching to created_at sort updates the toolbar button label', async () => {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  quadrantOf,
   parseMinutes,
   withAlpha,
   isOverdue,
@@ -192,7 +193,11 @@ describe('undoDescription', () => {
   })
 
   it('falls back to a generic description', () => {
-    expect(undoDescription(T, { priority: 'high' })).toBe('"My Task" updated')
+    expect(undoDescription(T, { description: 'x' })).toBe('"My Task" updated')
+  })
+
+  it('describes importance/urgency changes', () => {
+    expect(undoDescription(T, { urgent: true })).toBe('Importance/urgency changed on "My Task"')
   })
 })
 
@@ -279,5 +284,18 @@ describe('getDaysBadge', () => {
     const badge = getDaysBadge(task({ due_date: '2024-01-18', status: 'todo' }), NOW)
     expect(badge!.text).toBe('3d')
     expect(badge!.cls).toContain('text-amber-500')
+  })
+})
+
+describe('quadrantOf', () => {
+  it('maps importance × urgency to Covey quadrants', () => {
+    expect(quadrantOf({ important: true,  urgent: true  })).toBe(1)
+    expect(quadrantOf({ important: true,  urgent: false })).toBe(2)
+    expect(quadrantOf({ important: false, urgent: true  })).toBe(3)
+    expect(quadrantOf({ important: false, urgent: false })).toBe(4)
+  })
+
+  it('treats missing flags as important, not urgent', () => {
+    expect(quadrantOf({})).toBe(2)
   })
 })

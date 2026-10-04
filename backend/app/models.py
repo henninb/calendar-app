@@ -225,7 +225,9 @@ class Task(Base):
     title = Column(String(200), nullable=False)
     description = Column(Text)
     status = Column(Enum(TaskStatus), default=TaskStatus.todo)
-    priority = Column(Enum(Priority), default=Priority.medium)
+    # Covey / Eisenhower quadrant: important × urgent
+    important = Column(Boolean, default=True, nullable=False)
+    urgent = Column(Boolean, default=False, nullable=False)
     assignee_id = Column(Integer, ForeignKey("persons.id", ondelete="SET NULL"), nullable=True)
     due_date = Column(Date)
     estimated_minutes = Column(Integer)

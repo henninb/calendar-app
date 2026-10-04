@@ -142,7 +142,7 @@ export type SortDir   = 'asc' | 'desc'
 
 const SORT_LABELS: Record<SortField, string> = {
   due_date:   'Due date',
-  priority:   'Priority',
+  priority:   'Importance & urgency',
   created_at: 'Created',
 }
 

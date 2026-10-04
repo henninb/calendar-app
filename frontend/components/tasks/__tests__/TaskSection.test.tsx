@@ -35,7 +35,7 @@ vi.mock('@dnd-kit/utilities', () => ({
 
 const baseTask = {
   id: 1, title: 'Fix the bug', description: null,
-  priority: 'medium', status: 'todo',
+  important: true, urgent: false, status: 'todo',
   due_date: '2099-12-31', estimated_minutes: null,
   assignee_id: null, assignee: null,
   category_id: null, category: null,

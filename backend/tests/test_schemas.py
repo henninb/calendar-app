@@ -145,7 +145,8 @@ def test_task_description_rejects_4097_chars() -> None:
 def test_task_defaults() -> None:
     t = TaskCreate(title="X")
     assert t.status.value == "todo"
-    assert t.priority.value == "medium"
+    assert t.important is True
+    assert t.urgent is False
     assert t.recurrence.value == "none"
 
 

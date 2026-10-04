@@ -13,13 +13,8 @@ import {
 } from '@dnd-kit/core'
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core'
 import { GripVertical } from 'lucide-react'
+import { QUADRANTS, quadrantOf } from './helpers'
 import type { Task } from './helpers'
-
-const PRIORITY_DOT: Record<string, string> = {
-  high:   'bg-red-500',
-  medium: 'bg-amber-500',
-  low:    'bg-slate-400',
-}
 
 // ── Pure helpers ───────────────────────────────────────────────────────────────
 
@@ -43,7 +38,7 @@ function dateToStr(d: Date): string {
 }
 
 function isLocked(task: Task): boolean {
-  return task.priority === 'high' || (task.recurrence != null && task.recurrence !== 'none')
+  return quadrantOf(task) === 1 || (task.recurrence != null && task.recurrence !== 'none')
 }
 
 function isTerminal(task: Task): boolean {
@@ -73,7 +68,7 @@ function DragPreviewCard({ task }: { task: Task }) {
       border border-slate-200 dark:border-slate-700/60
       shadow-lg rotate-1 opacity-95 pointer-events-none">
       <GripVertical size={10} className="flex-shrink-0 text-slate-400" />
-      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority] ?? 'bg-slate-400'}`} />
+      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${QUADRANTS[quadrantOf(task)].dot}`} />
       <span className="truncate leading-tight max-w-[140px]">{task.title}</span>
     </div>
   )
@@ -111,7 +106,7 @@ function PlannerTaskCard({ task }: PlannerTaskCardProps) {
       >
         <GripVertical size={10} />
       </div>
-      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority] ?? 'bg-slate-400'}`} />
+      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${QUADRANTS[quadrantOf(task)].dot}`} />
       <span className="flex-1 truncate leading-tight">{task.title}</span>
     </div>
   )
@@ -315,7 +310,6 @@ export default function TaskRebalancerModal({
     for (const ds of weekDayStrs) schedule[ds] = [...(grouped[ds] ?? [])]
 
     const newMoves: Record<number, string | null> = { ...pendingMoves }
-    const priorityRank: Record<string, number> = { medium: 0, low: 1 }
 
     for (const dayStr of weekDayStrs) {
       const dayDate = new Date(dayStr + 'T00:00:00')
@@ -324,7 +318,7 @@ export default function TaskRebalancerModal({
 
       const soft = schedule[dayStr]
         .filter(t => !isLocked(t))
-        .sort((a, b) => (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2))
+        .sort((a, b) => (quadrantOf(a) === 2 ? 0 : 1) - (quadrantOf(b) === 2 ? 0 : 1))
 
       const surplus = schedule[dayStr].length - cap
       const toMove = soft.slice(0, surplus)

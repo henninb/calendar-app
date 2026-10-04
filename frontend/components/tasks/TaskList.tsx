@@ -9,7 +9,7 @@ import {
 } from '@/lib/api'
 import {
   SECTION_DEFS, TASK_FETCH_LIMIT, STATUS_OPTIONS, localDate,
-  undoDescription, reversePayload,
+  undoDescription, reversePayload, quadrantOf,
 } from './helpers'
 import type { Task, Subtask, Person, Category, TaskStatus } from './helpers'
 import TaskToolbar, { type SortField, type SortDir } from './TaskToolbar'
@@ -148,8 +148,6 @@ export default function TaskList() {
   const week1end = localDate(7)
   const week2end = localDate(14)
 
-  const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 }
-
   const visible = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const dir = sortDir === 'asc' ? 1 : -1
@@ -164,7 +162,7 @@ export default function TaskList() {
       })
       .sort((a, b) => {
         if (sortField === 'priority') {
-          return dir * ((PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1))
+          return dir * (quadrantOf(a) - quadrantOf(b))
         }
         if (sortField === 'created_at') {
           return dir * ((a.created_at ?? '').localeCompare(b.created_at ?? ''))

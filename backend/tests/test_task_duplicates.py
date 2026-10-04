@@ -66,7 +66,7 @@ def test_patch_reopening_done_task_onto_open_twin_is_409(client: TestClient):
 
 def test_patch_unrelated_field_on_task_is_fine(client: TestClient):
     t = _post(client).json()
-    assert client.patch(f"/api/tasks/{t['id']}", json={"priority": "high"}).status_code == 200
+    assert client.patch(f"/api/tasks/{t['id']}", json={"urgent": True}).status_code == 200
     assert client.patch(f"/api/tasks/{t['id']}", json={"title": "Pay rent"}).status_code == 200
 
 

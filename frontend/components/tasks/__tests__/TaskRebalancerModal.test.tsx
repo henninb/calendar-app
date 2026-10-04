@@ -57,7 +57,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     id: 1,
     title: 'Default Task',
     status: 'todo',
-    priority: 'medium',
+    important: true, urgent: false,
     due_date: null,
     recurrence: 'none',
     ...overrides,
@@ -191,27 +191,27 @@ const PAST_DATE = '2020-01-01'
 
 describe('TaskRebalancerModal — all tasks are draggable', () => {
   it('shows a drag handle for a high-priority task', () => {
-    const task = makeTask({ id: 1, title: 'High Prio', priority: 'high', due_date: PAST_DATE })
+    const task = makeTask({ id: 1, title: 'High Prio', important: true, urgent: true, due_date: PAST_DATE })
     renderModal([task])
     expect(screen.getAllByLabelText('Drag handle').length).toBeGreaterThan(0)
   })
 
   it('shows a drag handle for a recurring task', () => {
-    const task = makeTask({ id: 1, title: 'Weekly Review', priority: 'medium', recurrence: 'weekly', due_date: PAST_DATE })
+    const task = makeTask({ id: 1, title: 'Weekly Review', important: true, urgent: false, recurrence: 'weekly', due_date: PAST_DATE })
     renderModal([task])
     expect(screen.getAllByLabelText('Drag handle').length).toBeGreaterThan(0)
   })
 
   it('shows a drag handle for a low-priority non-recurring task', () => {
-    const task = makeTask({ id: 1, title: 'Flexible Task', priority: 'low', recurrence: 'none', due_date: PAST_DATE })
+    const task = makeTask({ id: 1, title: 'Flexible Task', important: false, urgent: false, recurrence: 'none', due_date: PAST_DATE })
     renderModal([task])
     expect(screen.getAllByLabelText('Drag handle').length).toBeGreaterThan(0)
   })
 
   it('does not render any lock icons in task cards', () => {
     const tasks = [
-      makeTask({ id: 1, title: 'High Prio Task', priority: 'high', due_date: PAST_DATE }),
-      makeTask({ id: 2, title: 'Recurring Task', priority: 'medium', recurrence: 'weekly', due_date: PAST_DATE }),
+      makeTask({ id: 1, title: 'High Prio Task', important: true, urgent: true, due_date: PAST_DATE }),
+      makeTask({ id: 2, title: 'Recurring Task', important: true, urgent: false, recurrence: 'weekly', due_date: PAST_DATE }),
     ]
     renderModal(tasks)
     expect(screen.queryByText('Locked task')).not.toBeInTheDocument()
@@ -222,7 +222,7 @@ describe('TaskRebalancerModal — drag and drop', () => {
   beforeEach(() => { triggerDragEnd = null; triggerDragStart = null })
 
   it('dragging a task to a new date updates the Apply button count', () => {
-    const task = makeTask({ id: 10, title: 'Movable', priority: 'low', recurrence: 'none', due_date: FUTURE_MON })
+    const task = makeTask({ id: 10, title: 'Movable', important: false, urgent: false, recurrence: 'none', due_date: FUTURE_MON })
     renderModal([task])
 
     act(() => { triggerDragEnd!({ active: { id: '10' }, over: { id: FUTURE_TUE } }) })
@@ -231,7 +231,7 @@ describe('TaskRebalancerModal — drag and drop', () => {
   })
 
   it('dropping on overdue column does not count as a change', () => {
-    const task = makeTask({ id: 11, title: 'Stable', priority: 'low', recurrence: 'none', due_date: FUTURE_MON })
+    const task = makeTask({ id: 11, title: 'Stable', important: false, urgent: false, recurrence: 'none', due_date: FUTURE_MON })
     renderModal([task])
 
     act(() => { triggerDragEnd!({ active: { id: '11' }, over: { id: 'overdue' } }) })
@@ -241,7 +241,7 @@ describe('TaskRebalancerModal — drag and drop', () => {
   })
 
   it('dropping without an over target does not count as a change', () => {
-    const task = makeTask({ id: 12, title: 'Dropped Nowhere', priority: 'low', due_date: FUTURE_MON })
+    const task = makeTask({ id: 12, title: 'Dropped Nowhere', important: false, urgent: false, due_date: FUTURE_MON })
     renderModal([task])
 
     act(() => { triggerDragEnd!({ active: { id: '12' }, over: null }) })
@@ -256,10 +256,10 @@ describe('TaskRebalancerModal — auto-suggest', () => {
     // capacityMonThu = 3, so 4 tasks on Monday is 1 over capacity.
     // The 4th task (lowest priority) should move to another day.
     const tasks = [
-      makeTask({ id: 1, title: 'Task A', priority: 'medium', recurrence: 'none', due_date: FUTURE_MON }),
-      makeTask({ id: 2, title: 'Task B', priority: 'medium', recurrence: 'none', due_date: FUTURE_MON }),
-      makeTask({ id: 3, title: 'Task C', priority: 'medium', recurrence: 'none', due_date: FUTURE_MON }),
-      makeTask({ id: 4, title: 'Task D', priority: 'low',    recurrence: 'none', due_date: FUTURE_MON }),
+      makeTask({ id: 1, title: 'Task A', important: true, urgent: false, recurrence: 'none', due_date: FUTURE_MON }),
+      makeTask({ id: 2, title: 'Task B', important: true, urgent: false, recurrence: 'none', due_date: FUTURE_MON }),
+      makeTask({ id: 3, title: 'Task C', important: true, urgent: false, recurrence: 'none', due_date: FUTURE_MON }),
+      makeTask({ id: 4, title: 'Task D', important: false, urgent: false,    recurrence: 'none', due_date: FUTURE_MON }),
     ]
 
     renderModal(tasks, { capacityMonThu: 3, capacityFri: 5, capacityWeekend: 5 })
@@ -284,8 +284,8 @@ describe('TaskRebalancerModal — auto-suggest', () => {
     // Both tasks land in Overdue. Auto-suggest only touches the current week's columns,
     // so neither task moves and Apply remains disabled.
     const tasks = [
-      makeTask({ id: 1, title: 'Protected Task', priority: 'high', due_date: PAST_DATE }),
-      makeTask({ id: 2, title: 'Also Protected', priority: 'medium', recurrence: 'weekly', due_date: PAST_DATE }),
+      makeTask({ id: 1, title: 'Protected Task', important: true, urgent: true, due_date: PAST_DATE }),
+      makeTask({ id: 2, title: 'Also Protected', important: true, urgent: false, recurrence: 'weekly', due_date: PAST_DATE }),
     ]
     renderModal(tasks)
     fireEvent.click(screen.getByText('Auto-suggest'))
@@ -301,7 +301,7 @@ describe('TaskRebalancerModal — apply flow', () => {
   })
 
   it('Apply calls onApply with the moved tasks and closes the modal', async () => {
-    const task = makeTask({ id: 20, title: 'Moveable', priority: 'low', recurrence: 'none', due_date: FUTURE_MON })
+    const task = makeTask({ id: 20, title: 'Moveable', important: false, urgent: false, recurrence: 'none', due_date: FUTURE_MON })
     const onApply = vi.fn().mockResolvedValue(undefined)
     const onClose = vi.fn()
     renderModal([task], { onApply, onClose })
@@ -319,7 +319,7 @@ describe('TaskRebalancerModal — apply flow', () => {
   })
 
   it('Apply does not include moves where the date did not actually change', () => {
-    const task = makeTask({ id: 21, title: 'No-op Move', priority: 'low', due_date: FUTURE_MON })
+    const task = makeTask({ id: 21, title: 'No-op Move', important: false, urgent: false, due_date: FUTURE_MON })
     const onApply = vi.fn().mockResolvedValue(undefined)
     renderModal([task], { onApply })
 

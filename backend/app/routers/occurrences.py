@@ -17,7 +17,7 @@ from ..limiter import limiter
 from ..models import Event, Occurrence, OccurrenceStatus, Task, TaskStatus
 from ..schemas import GenerateResult, OccurrenceOut, OccurrenceUpdate, TaskOut
 from ..services.recurrence import generate_all_occurrences, mark_overdue
-from ..services.task_generation import cancel_tasks_for_occurrence
+from ..services.task_generation import cancel_tasks_for_occurrence, quadrant_from_priority
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ def create_task_from_occurrence(occurrence_id: int, db: Session = Depends(get_db
         occurrence_id=occ.id,
         title=occ.event.title,
         description=occ.event.description,
-        priority=occ.event.priority,
+        **quadrant_from_priority(occ.event.priority),
         due_date=occ.occurrence_date,
         category_id=occ.event.category_id,
     )

@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
-import { STATUS_OPTIONS, STATUS_LABELS, fmt, localDate, parseHumanMinutes, formatMinutes } from './helpers'
-import type { Task, Person, Category, Subtask, TaskStatus, TaskPriority, RecurrenceOption } from './helpers'
+import { STATUS_OPTIONS, STATUS_LABELS, QUADRANTS, quadrantOf, fmt, localDate, parseHumanMinutes, formatMinutes } from './helpers'
+import type { Task, Person, Category, Subtask, TaskStatus, RecurrenceOption } from './helpers'
 import TwoMonthPicker from './TwoMonthPicker'
 
 const RECURRENCE_OPTIONS: { value: RecurrenceOption; label: string }[] = [
@@ -15,14 +15,6 @@ const RECURRENCE_OPTIONS: { value: RecurrenceOption; label: string }[] = [
   { value: 'semiannual', label: 'Every 6 Months' },
   { value: 'yearly',     label: 'Yearly' },
 ]
-
-const PRIORITY_OPTIONS: TaskPriority[] = ['low', 'medium', 'high']
-
-const PRIORITY_BTN: Record<TaskPriority, { active: string; dot: string }> = {
-  low:    { active: 'bg-slate-200 text-slate-700 dark:bg-slate-600 dark:text-slate-200', dot: 'bg-slate-400' },
-  medium: { active: 'bg-amber-100 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300', dot: 'bg-amber-500' },
-  high:   { active: 'bg-red-100 text-red-700 dark:bg-red-500/25 dark:text-red-300', dot: 'bg-red-500' },
-}
 
 const fieldCls = `w-full px-3 py-2 text-sm rounded-lg
   bg-white dark:bg-slate-800
@@ -39,7 +31,8 @@ const ANCHOR_RECURRENCES: RecurrenceOption[] = ['monthly', 'bimonthly', 'quarter
 interface TaskForm {
   title: string
   description: string
-  priority: TaskPriority
+  important: boolean
+  urgent: boolean
   status: TaskStatus
   due_date: string
   estimated_minutes_text: string
@@ -146,7 +139,7 @@ export default function TaskPanel({
   const isCreate = mode === 'create'
   const [pickerOpen, setPickerOpen]     = useState(false)
   const dueDateBtnRef                 = useRef<HTMLButtonElement>(null)
-  const [form, setForm]                 = useState<TaskForm>({ title: '', description: '', priority: 'medium', status: 'todo', due_date: '', estimated_minutes_text: '', assignee_id: '', category_id: '', recurrence: 'none', recurrence_anchor_day: '', recurrence_anchor_month: '' })
+  const [form, setForm]                 = useState<TaskForm>({ title: '', description: '', important: true, urgent: false, status: 'todo', due_date: '', estimated_minutes_text: '', assignee_id: '', category_id: '', recurrence: 'none', recurrence_anchor_day: '', recurrence_anchor_month: '' })
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
   const [editingSubtask, setEditingSubtask]   = useState<number | null>(null)
   const [editSubForm, setEditSubForm]         = useState<SubtaskEditForm>({ title: '', due_date: '' })
@@ -159,12 +152,13 @@ export default function TaskPanel({
   useEffect(() => {
     if (!open) return
     if (isCreate) {
-      setForm({ title: '', description: '', priority: 'medium', status: 'todo', due_date: localDate(), estimated_minutes_text: '', assignee_id: '', category_id: '', recurrence: 'none', recurrence_anchor_day: '', recurrence_anchor_month: '' })
+      setForm({ title: '', description: '', important: true, urgent: false, status: 'todo', due_date: localDate(), estimated_minutes_text: '', assignee_id: '', category_id: '', recurrence: 'none', recurrence_anchor_day: '', recurrence_anchor_month: '' })
     } else if (task) {
       setForm({
         title:                  task.title ?? '',
         description:            task.description ?? '',
-        priority:               task.priority ?? 'medium',
+        important:              task.important ?? true,
+        urgent:                 task.urgent ?? false,
         status:                 task.status ?? 'todo',
         due_date:               task.due_date ?? '',
         estimated_minutes_text: formatMinutes(task.estimated_minutes) ?? '',
@@ -204,7 +198,8 @@ export default function TaskPanel({
     const payload: Partial<Task> = {
       title:                   form.title.trim(),
       description:             form.description || null,
-      priority:                form.priority,
+      important:               form.important,
+      urgent:                  form.urgent,
       status:                  form.status,
       due_date:                form.due_date || null,
       estimated_minutes:       parseHumanMinutes(String(form.estimated_minutes_text)),
@@ -307,23 +302,29 @@ export default function TaskPanel({
           </div>
 
           <div>
-            <label className={labelCls}>Priority</label>
-            <div className="flex gap-2">
-              {PRIORITY_OPTIONS.map(p => (
+            <label className={labelCls}>Importance &amp; urgency</label>
+            <div className="grid grid-cols-2 gap-2">
+              {(['important', 'urgent'] as const).map(k => (
                 <button
-                  key={p}
-                  onClick={() => set('priority', p)}
-                  className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all
-                    ${form.priority === p
-                      ? PRIORITY_BTN[p].active
+                  key={k}
+                  type="button"
+                  aria-pressed={form[k]}
+                  onClick={() => set(k, !form[k])}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-all
+                    ${form[k]
+                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/25 dark:text-blue-300'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                 >
-                  <span className={`w-2 h-2 rounded-full ${PRIORITY_BTN[p].dot}`} />
-                  {p.charAt(0).toUpperCase() + p.slice(1)}
+                  {form[k] ? '✓ ' : ''}{k === 'important' ? 'Important' : 'Urgent'}
                 </button>
               ))}
             </div>
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className={`w-2 h-2 rounded-full ${QUADRANTS[quadrantOf(form)].dot}`} />
+              <span className="font-semibold">{QUADRANTS[quadrantOf(form)].label}</span>
+              · {QUADRANTS[quadrantOf(form)].hint}
+            </p>
           </div>
 
           <div>

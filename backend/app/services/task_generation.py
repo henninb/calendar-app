@@ -18,7 +18,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from ..crud import find_duplicate_task
-from ..models import Event, Occurrence, OccurrenceStatus, Subtask, Task, TaskRecurrence, TaskStatus
+from ..models import Event, Occurrence, OccurrenceStatus, Priority, Subtask, Task, TaskRecurrence, TaskStatus
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +77,14 @@ def next_task_due_date(task: Task) -> date | None:
     return None
 
 
+def quadrant_from_priority(priority: Priority) -> dict[str, bool]:
+    """Events still carry low/medium/high; tasks use Covey's important × urgent."""
+    return {
+        "important": priority in (Priority.high, Priority.medium),
+        "urgent": priority == Priority.high,
+    }
+
+
 def spawn_recurring_task(db: Session, task: Task) -> None:
     """Flush (but do NOT commit) the next task for a recurring task. Caller commits.
 
@@ -106,7 +114,8 @@ def spawn_recurring_task(db: Session, task: Task) -> None:
         parent_task_id=task.id,
         title=task.title,
         description=task.description,
-        priority=task.priority,
+        important=task.important,
+        urgent=task.urgent,
         assignee_id=task.assignee_id,
         category_id=task.category_id,
         due_date=next_date,
@@ -203,7 +212,7 @@ def generate_pending_tasks(db: Session) -> int:
             occurrence_id=occ.id,
             title=event.title,
             description=event.description,
-            priority=event.priority,
+            **quadrant_from_priority(event.priority),
             due_date=occ.occurrence_date,
         ))
 

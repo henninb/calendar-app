@@ -11,9 +11,9 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import {
   isOverdue, fmt, withAlpha, parseHumanMinutes, formatMinutes,
-  STATUS_LABELS, STATUS_OPTIONS, getDaysBadge,
+  STATUS_LABELS, STATUS_OPTIONS, getDaysBadge, QUADRANTS, quadrantOf,
 } from './helpers'
-import type { Task, Subtask, Person, Category, TaskStatus, TaskPriority } from './helpers'
+import type { Task, Subtask, Person, Category, TaskStatus } from './helpers'
 import TwoMonthPicker from './TwoMonthPicker'
 
 const FIELDS = {
@@ -31,12 +31,6 @@ const TOUCH_ACTIVATION = { activationConstraint: { delay: 200, tolerance: 5 } }
 const inlineCls = `text-sm px-2 py-0.5 rounded-lg border border-blue-400 dark:border-blue-500
   bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200
   focus:outline-none focus:ring-2 focus:ring-blue-500/50`
-
-const PRIORITY_STRIPE: Record<TaskPriority, string> = {
-  high:   'border-l-red-500   dark:border-l-red-500   hover:border-l-red-600   dark:hover:border-l-red-400',
-  medium: 'border-l-amber-500 dark:border-l-amber-500 hover:border-l-amber-600 dark:hover:border-l-amber-400',
-  low:    'border-l-slate-400 dark:border-l-slate-600 hover:border-l-slate-500 dark:hover:border-l-slate-500',
-}
 
 const STATUS_PILL: Record<TaskStatus, string> = {
   todo:        'bg-blue-50 text-blue-700 ring-1 ring-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/25',
@@ -258,6 +252,88 @@ function OverflowMenu({ items }: OverflowMenuProps) {
         document.body
       )}
     </div>
+  )
+}
+
+interface QuadrantPopoverProps {
+  important: boolean
+  urgent: boolean
+  onChange: (data: { important?: boolean; urgent?: boolean }) => void
+}
+
+// Invisible hit area laid over the card's colored stripe; opens a quick
+// Important / Urgent editor.
+function QuadrantPopover({ important, urgent, onChange }: QuadrantPopoverProps) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const q = QUADRANTS[quadrantOf({ important, urgent })]
+
+  useEffect(() => {
+    if (!open) return
+    function onDown(e: MouseEvent) {
+      if (
+        btnRef.current && !btnRef.current.contains(e.target as Node) &&
+        menuRef.current && !menuRef.current.contains(e.target as Node)
+      ) setOpen(false)
+    }
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  function handleOpen(e: React.MouseEvent) {
+    e.stopPropagation()
+    if (!open) {
+      const rect = btnRef.current!.getBoundingClientRect()
+      setPos({ top: rect.top + window.scrollY, left: rect.right + window.scrollX + 6 })
+    }
+    setOpen(o => !o)
+  }
+
+  const toggleCls = (on: boolean) => `flex-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+    on
+      ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/25 dark:text-blue-300'
+      : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-600'
+  }`
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={handleOpen}
+        title={`${q.label} — click to change importance & urgency`}
+        aria-label="Change importance and urgency"
+        className="absolute -left-1 inset-y-0 w-3 z-10 cursor-pointer rounded-l-sm hover:bg-black/10 dark:hover:bg-white/10"
+      />
+      {open && createPortal(
+        <div
+          ref={menuRef}
+          style={{ position: 'absolute', top: pos.top, left: pos.left, zIndex: 9999 }}
+          className="w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-3"
+        >
+          <div className="flex gap-2">
+            <button type="button" aria-pressed={important} onClick={() => onChange({ important: !important })} className={toggleCls(important)}>
+              {important ? '✓ ' : ''}Important
+            </button>
+            <button type="button" aria-pressed={urgent} onClick={() => onChange({ urgent: !urgent })} className={toggleCls(urgent)}>
+              {urgent ? '✓ ' : ''}Urgent
+            </button>
+          </div>
+          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span className={`w-2 h-2 rounded-full ${q.dot}`} />
+            <span className="font-semibold">{q.label}</span> · {q.hint}
+          </p>
+        </div>,
+        document.body
+      )}
+    </>
   )
 }
 
@@ -602,7 +678,7 @@ export default function TaskCard({
     { label: 'Delete', icon: '✕', danger: true, onClick: () => setPendingDelete(true) },
   ], [task, onEdit, isDimmed, onPatchTask])
 
-  const stripeClass = PRIORITY_STRIPE[task.priority] ?? PRIORITY_STRIPE.low
+  const stripeClass = QUADRANTS[quadrantOf(task)].stripe
 
   return (
     <div
@@ -621,6 +697,13 @@ export default function TaskCard({
         ${focused ? 'ring-2 ring-blue-500 ring-offset-1 dark:ring-offset-slate-900' : ''}
       `}
     >
+      {!isDimmed && (
+        <QuadrantPopover
+          important={task.important ?? true}
+          urgent={task.urgent ?? false}
+          onChange={data => onPatchTask(task.id, data)}
+        />
+      )}
       <div className="px-5 py-4">
         <div className="flex items-start gap-3.5">
           {titleDraft !== null ? (

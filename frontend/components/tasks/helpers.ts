@@ -1,5 +1,48 @@
 export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'cancelled' | 'ontime'
-export type TaskPriority = 'high' | 'medium' | 'low'
+export type Quadrant = 1 | 2 | 3 | 4
+
+export interface QuadrantInfo {
+  label: string       // short action word
+  hint: string        // one-line explanation
+  stripe: string      // card left-border classes
+  active: string      // selected-button classes
+  dot: string
+}
+
+// Covey / Eisenhower time-management matrix: importance × urgency.
+export const QUADRANTS: Record<Quadrant, QuadrantInfo> = {
+  1: {
+    label: 'Do first', hint: 'Important & urgent',
+    stripe: 'border-l-red-500   dark:border-l-red-500   hover:border-l-red-600   dark:hover:border-l-red-400',
+    active: 'bg-red-100 text-red-700 dark:bg-red-500/25 dark:text-red-300',
+    dot: 'bg-red-500',
+  },
+  2: {
+    label: 'Schedule', hint: 'Important, not urgent',
+    stripe: 'border-l-blue-500  dark:border-l-blue-500  hover:border-l-blue-600  dark:hover:border-l-blue-400',
+    active: 'bg-blue-100 text-blue-700 dark:bg-blue-500/25 dark:text-blue-300',
+    dot: 'bg-blue-500',
+  },
+  3: {
+    label: 'Delegate', hint: 'Urgent, not important',
+    stripe: 'border-l-amber-500 dark:border-l-amber-500 hover:border-l-amber-600 dark:hover:border-l-amber-400',
+    active: 'bg-amber-100 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300',
+    dot: 'bg-amber-500',
+  },
+  4: {
+    label: 'Eliminate', hint: 'Neither',
+    stripe: 'border-l-slate-400 dark:border-l-slate-600 hover:border-l-slate-500 dark:hover:border-l-slate-500',
+    active: 'bg-slate-200 text-slate-700 dark:bg-slate-600 dark:text-slate-200',
+    dot: 'bg-slate-400',
+  },
+}
+
+export function quadrantOf(t: { important?: boolean | null; urgent?: boolean | null }): Quadrant {
+  const important = t.important ?? true
+  const urgent = t.urgent ?? false
+  if (important) return urgent ? 1 : 2
+  return urgent ? 3 : 4
+}
 export type RecurrenceOption = 'none' | 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'semiannual' | 'yearly'
 
 export interface Category {
@@ -27,7 +70,8 @@ export interface Task {
   title: string
   description?: string | null
   status: TaskStatus
-  priority: TaskPriority
+  important: boolean
+  urgent: boolean
   due_date?: string | null
   estimated_minutes?: number | null
   assignee_id?: number | null
@@ -45,7 +89,8 @@ export interface Task {
 export interface NewTaskDraft {
   title: string
   description: string
-  priority: TaskPriority
+  important: boolean
+  urgent: boolean
   status: TaskStatus
   due_date: string
   estimated_minutes: number | string
@@ -156,7 +201,7 @@ export function localDate(offset = 0): string {
 
 export function emptyTask(): NewTaskDraft {
   return {
-    title: '', description: '', priority: 'medium', status: 'todo',
+    title: '', description: '', important: true, urgent: false, status: 'todo',
     due_date: localDate(), estimated_minutes: '',
     assignee_id: '', category_id: '', recurrence: 'none',
   }
@@ -171,6 +216,7 @@ export function undoDescription(title: string, data: Partial<Task>): string {
   if ('category_id' in data)         return `Category changed on "${title}"`
   if ('due_date' in data)            return `Due date changed on "${title}"`
   if ('assignee_id' in data)         return `Assignee changed on "${title}"`
+  if ('important' in data || 'urgent' in data) return `Importance/urgency changed on "${title}"`
   if ('estimated_minutes' in data)   return `Duration changed on "${title}"`
   return `"${title}" updated`
 }

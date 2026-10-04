@@ -48,6 +48,16 @@ async def lifespan(app: FastAPI):
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence_anchor_day INTEGER",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS recurrence_anchor_month INTEGER",
+        "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS important BOOLEAN NOT NULL DEFAULT TRUE",
+        "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS urgent BOOLEAN NOT NULL DEFAULT FALSE",
+        # One-time: map low/medium/high → Covey quadrants, then drop the old column.
+        "DO $$ BEGIN "
+        "IF EXISTS (SELECT 1 FROM information_schema.columns "
+        "WHERE table_name = 'tasks' AND column_name = 'priority') THEN "
+        "UPDATE tasks SET urgent = (priority::text = 'high'), "
+        "important = (priority::text IN ('high', 'medium')); "
+        "ALTER TABLE tasks DROP COLUMN priority; "
+        "END IF; END $$",
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_task_open_title_due_status "
         "ON tasks (lower(trim(title)), due_date, status) "
         "WHERE is_archived = false AND status IN ('todo', 'in_progress')",
