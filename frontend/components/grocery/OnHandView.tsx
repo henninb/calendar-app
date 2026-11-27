@@ -3,9 +3,10 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   fetchOnHand, upsertOnHand, deleteOnHand,
   createGroceryItem, updateGroceryItem, deleteGroceryItem,
+  fetchGroceryLists, createGroceryList, addGroceryListItem,
 } from '@/lib/api'
-import { GROCERY_UNITS, fmtPrice } from './helpers'
-import type { GroceryUnit, Store, CatalogItem, OnHandRecord } from './helpers'
+import { GROCERY_UNITS, LIST_STATUS_LABEL, LIST_STATUS_CLS, fmtPrice } from './helpers'
+import type { GroceryUnit, Store, CatalogItem, OnHandRecord, GroceryList } from './helpers'
 
 const fieldCls = `px-2.5 py-1.5 text-sm rounded-lg
   bg-white dark:bg-slate-800
@@ -53,10 +54,22 @@ interface AddItemPanelProps {
   stores: Store[]
 }
 
+interface AddToListMenuProps {
+  item: CatalogItem
+  anchor: DOMRect
+  lists: GroceryList[]
+  onPick: (listId: number) => void
+  onCreate: (name: string) => void
+  onClose: () => void
+}
+
 interface OnHandRowProps {
   item: CatalogItem
   record: OnHandRecord | null
   stores: Store[]
+  onLists: string[]
+  menuOpen: boolean
+  onOpenMenu: (anchor: DOMRect) => void
   isEditing: boolean
   editForm: EditForm
   onEditFormChange: (field: keyof EditForm, val: string) => void
@@ -76,6 +89,9 @@ export default function OnHandView({ catalogItems, stores, onCatalogChange }: On
   const [panelOpen, setPanelOpen]   = useState(false)
   const [newItem, setNewItem]       = useState<NewCatalogItemForm>(EMPTY_NEW_ITEM)
   const [savingNew, setSavingNew]   = useState(false)
+  const [openLists, setOpenLists]   = useState<GroceryList[]>([])
+  const [menu, setMenu]             = useState<{ item: CatalogItem; anchor: DOMRect } | null>(null)
+  const [notice, setNotice]         = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -89,9 +105,28 @@ export default function OnHandView({ catalogItems, stores, onCatalogChange }: On
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  const loadLists = useCallback(async () => {
+    try {
+      const data: GroceryList[] = await fetchGroceryLists()
+      setOpenLists(data.filter(l => l.status !== 'completed'))
+    } catch (err) {
+      setError(errMsg(err))
+    }
+  }, [])
+
+  useEffect(() => { load(); loadLists() }, [load, loadLists])
+
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 3000)
+    return () => clearTimeout(t)
+  }, [notice])
 
   const onHandMap = Object.fromEntries(onHand.map(r => [r.item_id, r]))
+  const listsByItem: Record<number, string[]> = {}
+  for (const lst of openLists) {
+    for (const li of lst.items) (listsByItem[li.item_id] ??= []).push(lst.name)
+  }
   const rows = catalogItems
     .filter(item => !search || item.name.toLowerCase().includes(search.toLowerCase()))
     .map(item => ({ item, record: (onHandMap[item.id] as OnHandRecord | undefined) ?? null }))
@@ -136,6 +171,27 @@ export default function OnHandView({ catalogItems, stores, onCatalogChange }: On
       onCatalogChange()
       load()
     } catch (err) {
+      setError(errMsg(err))
+    }
+  }
+
+  async function addToList(item: CatalogItem, listId: number, listName: string) {
+    setMenu(null)
+    try {
+      await addGroceryListItem(listId, { item_id: item.id, quantity: '1', unit: item.default_unit })
+      setNotice(`Added ${item.name} to ${listName}`)
+      loadLists()
+    } catch (err) {
+      setError(errMsg(err))
+    }
+  }
+
+  async function createListAndAdd(item: CatalogItem, name: string) {
+    try {
+      const created: GroceryList = await createGroceryList({ name })
+      await addToList(item, created.id, created.name)
+    } catch (err) {
+      setMenu(null)
       setError(errMsg(err))
     }
   }
@@ -191,6 +247,14 @@ export default function OnHandView({ catalogItems, stores, onCatalogChange }: On
         </div>
       )}
 
+      {notice && (
+        <div className="px-4 py-3 mb-4 rounded-xl
+          bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60
+          text-emerald-700 dark:text-emerald-400 text-sm">
+          {notice}
+        </div>
+      )}
+
       {loading && (
         <div className="py-16 text-center text-slate-400 dark:text-slate-500 text-sm animate-pulse">Loading…</div>
       )}
@@ -222,6 +286,9 @@ export default function OnHandView({ catalogItems, stores, onCatalogChange }: On
                     item={item}
                     record={record}
                     stores={stores}
+                    onLists={listsByItem[item.id] ?? []}
+                    menuOpen={menu?.item.id === item.id}
+                    onOpenMenu={anchor => setMenu({ item, anchor })}
                     isEditing={editingId === item.id}
                     editForm={editForm}
                     onEditFormChange={(field, val) => setEditForm(p => ({ ...p, [field]: val }))}
@@ -235,6 +302,17 @@ export default function OnHandView({ catalogItems, stores, onCatalogChange }: On
             </table>
           </div>
         </div>
+      )}
+
+      {menu && (
+        <AddToListMenu
+          item={menu.item}
+          anchor={menu.anchor}
+          lists={openLists}
+          onPick={id => addToList(menu.item, id, openLists.find(l => l.id === id)?.name ?? 'list')}
+          onCreate={name => createListAndAdd(menu.item, name)}
+          onClose={() => setMenu(null)}
+        />
       )}
 
       <button
@@ -369,7 +447,90 @@ function AddItemPanel({ open, onClose, newItem, setNewItem, onSave, saving, stor
   )
 }
 
-function OnHandRow({ item, record, stores, isEditing, editForm, onEditFormChange, onStartEdit, onSaveEdit, onCancelEdit, onDelete }: OnHandRowProps) {
+function AddToListMenu({ item, anchor, lists, onPick, onCreate, onClose }: AddToListMenuProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [newName, setNewName] = useState('')
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+    }
+    function handleKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose() }
+    function handleScroll(e: Event) {
+      if (!ref.current?.contains(e.target as Node)) onClose()
+    }
+    document.addEventListener('mousedown', handleClick)
+    document.addEventListener('keydown', handleKey)
+    window.addEventListener('scroll', handleScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      document.removeEventListener('keydown', handleKey)
+      window.removeEventListener('scroll', handleScroll, true)
+    }
+  }, [onClose])
+
+  function submitNew() {
+    if (newName.trim()) onCreate(newName.trim())
+  }
+
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      style={{ top: anchor.bottom + 4, right: Math.max(8, window.innerWidth - anchor.right) }}
+      className="fixed z-50 w-64 rounded-xl overflow-hidden
+        bg-white dark:bg-slate-900
+        border border-slate-200 dark:border-slate-700
+        shadow-xl"
+    >
+      <div className="px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700/60 truncate">
+        Add {item.name} to…
+      </div>
+      <div className="max-h-60 overflow-y-auto">
+        {lists.length === 0 && (
+          <div className="px-3 py-2 text-sm italic text-slate-400 dark:text-slate-500">No open lists</div>
+        )}
+        {lists.map(l => {
+          const already = l.items.some(li => li.item_id === item.id)
+          return (
+            <button
+              key={l.id}
+              role="menuitem"
+              disabled={already}
+              onClick={() => onPick(l.id)}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left
+                text-slate-700 dark:text-slate-200
+                hover:bg-slate-50 dark:hover:bg-slate-800
+                disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent
+                transition-colors"
+            >
+              <span className="truncate">{l.name}</span>
+              <span className={`flex-shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium ${already ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300' : LIST_STATUS_CLS[l.status]}`}>
+                {already ? 'On list' : LIST_STATUS_LABEL[l.status]}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex items-center gap-1.5 p-2 border-t border-slate-200 dark:border-slate-700/60">
+        <input
+          value={newName}
+          onChange={e => setNewName(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && submitNew()}
+          placeholder="New list name…"
+          className={`${fieldCls} flex-1 min-w-0`}
+        />
+        <button
+          onClick={submitNew}
+          disabled={!newName.trim()}
+          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        >Create</button>
+      </div>
+    </div>
+  )
+}
+
+function OnHandRow({ item, record, stores, onLists, menuOpen, onOpenMenu, isEditing, editForm, onEditFormChange, onStartEdit, onSaveEdit, onCancelEdit, onDelete }: OnHandRowProps) {
   const qty   = record ? parseFloat(String(record.quantity)) : 0
   const unit  = record ? record.unit : item.default_unit
   const isLow = qty === 0
@@ -444,7 +605,15 @@ function OnHandRow({ item, record, stores, isEditing, editForm, onEditFormChange
         onDoubleClick={onStartEdit}
         title="Double-click to edit"
         className="editable-cell font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
-      >{item.name}</td>
+      >
+        {item.name}
+        {onLists.length > 0 && (
+          <span
+            title={`On: ${onLists.join(', ')}`}
+            className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-medium align-middle bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+          >On list</span>
+        )}
+      </td>
       <td
         onDoubleClick={onStartEdit}
         title="Double-click to edit"
@@ -468,7 +637,13 @@ function OnHandRow({ item, record, stores, isEditing, editForm, onEditFormChange
         className="editable-cell text-sm font-mono text-slate-700 dark:text-slate-300 cursor-pointer"
       >{fmtPrice(item.price != null ? parseFloat(String(item.price)) : null)}</td>
       <td>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className={`flex items-center gap-1 ${menuOpen ? 'opacity-100' : 'opacity-0'} group-hover:opacity-100 transition-opacity`}>
+          <button
+            onClick={e => onOpenMenu(e.currentTarget.getBoundingClientRect())}
+            title="Add to shopping list"
+            aria-label={`Add ${item.name} to shopping list`}
+            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors text-sm"
+          >🛒</button>
           <button
             onClick={onStartEdit}
             title="Edit item"

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 import OnHandView from '../OnHandView'
-import type { CatalogItem, OnHandRecord, Store } from '../helpers'
+import type { CatalogItem, OnHandRecord, Store, GroceryList } from '../helpers'
 
 vi.mock('@/lib/api', () => ({
   fetchOnHand:       vi.fn(),
@@ -11,6 +11,9 @@ vi.mock('@/lib/api', () => ({
   createGroceryItem: vi.fn(),
   updateGroceryItem: vi.fn(),
   deleteGroceryItem: vi.fn(),
+  fetchGroceryLists:  vi.fn(),
+  createGroceryList:  vi.fn(),
+  addGroceryListItem: vi.fn(),
 }))
 
 import * as api from '@/lib/api'
@@ -27,6 +30,15 @@ const ON_HAND: OnHandRecord[] = [
   { item_id: 2, quantity: '0', unit: 'lb' },
 ]
 
+const LISTS: GroceryList[] = [
+  { id: 10, name: 'Weekly', status: 'draft', items: [
+    { id: 100, item_id: 1, item: { name: 'Apples' }, quantity: '1', unit: 'each', status: 'needed' },
+  ] },
+  { id: 20, name: 'Old Trip', status: 'completed', items: [
+    { id: 200, item_id: 2, item: { name: 'Bananas' }, quantity: '1', unit: 'lb', status: 'purchased' },
+  ] },
+]
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.restoreAllMocks()
@@ -35,6 +47,9 @@ beforeEach(() => {
   vi.mocked(api.updateGroceryItem).mockResolvedValue(null)
   vi.mocked(api.upsertOnHand).mockResolvedValue(null)
   vi.mocked(api.deleteGroceryItem).mockResolvedValue(null)
+  vi.mocked(api.fetchGroceryLists).mockResolvedValue(LISTS)
+  vi.mocked(api.addGroceryListItem).mockResolvedValue(null)
+  vi.mocked(api.createGroceryList).mockResolvedValue({ id: 30, name: 'Costco Run', status: 'draft', items: [] })
 })
 
 describe('OnHandView — loading', () => {
@@ -248,5 +263,64 @@ describe('OnHandView — error banner dismiss', () => {
     const xBtns = screen.getAllByText('✕')
     fireEvent.click(xBtns[xBtns.length - 1])
     expect(screen.queryByText('Load error')).not.toBeInTheDocument()
+  })
+})
+
+describe('OnHandView — add to shopping list', () => {
+  function renderView() {
+    render(<OnHandView catalogItems={CATALOG_ITEMS} stores={STORES} onCatalogChange={vi.fn()} />)
+  }
+
+  it('shows an On list badge only for items on open lists', async () => {
+    renderView()
+    await waitFor(() => expect(screen.getAllByText('On list')).toHaveLength(1))
+    expect(screen.getByText('On list').closest('td')).toHaveTextContent('Apples')
+  })
+
+  it('lists only open lists in the picker', async () => {
+    renderView()
+    await waitFor(() => expect(screen.getByText('Bananas')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Add Bananas to shopping list'))
+    expect(screen.getByRole('menuitem', { name: /Weekly/ })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /Old Trip/ })).not.toBeInTheDocument()
+  })
+
+  it('adds 1 × default unit to the picked list', async () => {
+    renderView()
+    await waitFor(() => expect(screen.getByText('Bananas')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Add Bananas to shopping list'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Weekly/ }))
+    await waitFor(() =>
+      expect(api.addGroceryListItem).toHaveBeenCalledWith(10, { item_id: 2, quantity: '1', unit: 'lb' }),
+    )
+    expect(await screen.findByText('Added Bananas to Weekly')).toBeInTheDocument()
+  })
+
+  it('disables lists that already contain the item', async () => {
+    renderView()
+    await waitFor(() => expect(screen.getByText('Apples')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Add Apples to shopping list'))
+    expect(screen.getByRole('menuitem', { name: /Weekly/ })).toBeDisabled()
+  })
+
+  it('creates a new list and adds the item to it', async () => {
+    renderView()
+    await waitFor(() => expect(screen.getByText('Bananas')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Add Bananas to shopping list'))
+    fireEvent.change(screen.getByPlaceholderText('New list name…'), { target: { value: 'Costco Run' } })
+    fireEvent.click(screen.getByText('Create'))
+    await waitFor(() => expect(api.createGroceryList).toHaveBeenCalledWith({ name: 'Costco Run' }))
+    await waitFor(() =>
+      expect(api.addGroceryListItem).toHaveBeenCalledWith(30, { item_id: 2, quantity: '1', unit: 'lb' }),
+    )
+  })
+
+  it('closes the picker on Escape', async () => {
+    renderView()
+    await waitFor(() => expect(screen.getByText('Bananas')).toBeInTheDocument())
+    fireEvent.click(screen.getByLabelText('Add Bananas to shopping list'))
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 })
