@@ -31,9 +31,13 @@ vi.mock('@fullcalendar/react', () => ({
     )
   },
 }))
-vi.mock('@fullcalendar/daygrid',     () => ({ default: {} }))
-vi.mock('@fullcalendar/list',        () => ({ default: {} }))
-vi.mock('@fullcalendar/interaction', () => ({ default: {} }))
+vi.mock('@fullcalendar/react/themes/classic', () => ({ default: {} }))
+vi.mock('@fullcalendar/react/daygrid',        () => ({ default: {} }))
+vi.mock('@fullcalendar/react/list',           () => ({ default: {} }))
+vi.mock('@fullcalendar/react/interaction',    () => ({ default: {} }))
+vi.mock('@fullcalendar/react/skeleton.css',               () => ({}))
+vi.mock('@fullcalendar/react/themes/classic/theme.css',   () => ({}))
+vi.mock('@fullcalendar/react/themes/classic/palette.css', () => ({}))
 
 vi.mock('@/lib/api', () => ({
   fetchOccurrences:    vi.fn(),

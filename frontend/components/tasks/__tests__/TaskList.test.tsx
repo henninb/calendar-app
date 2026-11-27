@@ -340,7 +340,6 @@ describe('TaskList — task grouping by due date', () => {
     render(<TaskList />)
     await waitFor(() => screen.getByText('Tomorrow'))
     fireEvent.click(screen.getByText('Tomorrow'))
-    fireEvent.click(screen.getByText('Tomorrow'))
     await waitFor(() => screen.getByText('Weekly chore'))
   })
 
@@ -348,7 +347,6 @@ describe('TaskList — task grouping by due date', () => {
     vi.mocked(api.fetchTasks).mockResolvedValue([{ ...baseTask, due_date: todayPlus(3) }])
     render(<TaskList />)
     await waitFor(() => screen.getByText('This Week'))
-    fireEvent.click(screen.getByText('This Week'))
     fireEvent.click(screen.getByText('This Week'))
     await waitFor(() => screen.getByText('Weekly chore'))
   })
@@ -358,7 +356,6 @@ describe('TaskList — task grouping by due date', () => {
     render(<TaskList />)
     await waitFor(() => screen.getByText('Next Week'))
     fireEvent.click(screen.getByText('Next Week'))
-    fireEvent.click(screen.getByText('Next Week'))
     await waitFor(() => screen.getByText('Weekly chore'))
   })
 
@@ -367,7 +364,6 @@ describe('TaskList — task grouping by due date', () => {
     render(<TaskList />)
     await waitFor(() => screen.getByText('Later'))
     fireEvent.click(screen.getByText('Later'))
-    fireEvent.click(screen.getByText('Later'))
     await waitFor(() => screen.getByText('Weekly chore'))
   })
 
@@ -375,7 +371,6 @@ describe('TaskList — task grouping by due date', () => {
     vi.mocked(api.fetchTasks).mockResolvedValue([{ ...baseTask, due_date: null }])
     render(<TaskList />)
     await waitFor(() => screen.getByText('No Date'))
-    fireEvent.click(screen.getByText('No Date'))
     fireEvent.click(screen.getByText('No Date'))
     await waitFor(() => screen.getByText('Weekly chore'))
   })
@@ -409,6 +404,59 @@ describe('TaskList — task grouping by due date', () => {
   })
 })
 
+describe('TaskList — date ordering within sections', () => {
+  function todayPlus(n: number) {
+    const d = new Date()
+    d.setDate(d.getDate() + n)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  // Manual `order` is deliberately the reverse of date order, so a pass proves date wins.
+  const cases: Array<[string, number[]]> = [
+    ['Overdue',   [-9, -5, -2]],
+    ['This Week', [2, 4, 6]],
+    ['Next Week', [8, 10, 13]],
+    ['Later',     [20, 30, 40]],
+  ]
+
+  it.each(cases)('orders %s tasks by due date, oldest first', async (label, offsets) => {
+    const tasks = offsets.map((off, i) => ({
+      ...baseTask,
+      id: 100 + i,
+      title: `${label} task ${i}`,
+      recurrence: null,
+      due_date: todayPlus(off),
+      order: offsets.length - i,
+    }))
+    vi.mocked(api.fetchTasks).mockResolvedValue([...tasks].reverse())
+    render(<TaskList />)
+    await waitFor(() => screen.getByText(label))
+    if (!screen.queryByText(`${label} task 0`)) fireEvent.click(screen.getByText(label))
+    await waitFor(() => screen.getByText(`${label} task 0`))
+
+    const titles = screen.getAllByText(new RegExp(`^${label} task \\d$`)).map(el => el.textContent)
+    expect(titles).toEqual(tasks.map(t => t.title))
+  })
+
+  it('orders Today tasks by created date when due dates tie', async () => {
+    const tasks = ['2026-01-01', '2026-02-01', '2026-03-01'].map((created, i) => ({
+      ...baseTask,
+      id: 200 + i,
+      title: `Today task ${i}`,
+      recurrence: null,
+      due_date: todayPlus(0),
+      created_at: `${created}T00:00:00Z`,
+      order: 3 - i,
+    }))
+    vi.mocked(api.fetchTasks).mockResolvedValue([...tasks].reverse())
+    render(<TaskList />)
+    await waitFor(() => screen.getByText('Today task 0'))
+
+    const titles = screen.getAllByText(/^Today task \d$/).map(el => el.textContent)
+    expect(titles).toEqual(tasks.map(t => t.title))
+  })
+})
+
 // ── Section collapse ──────────────────────────────────────────────────────────
 
 describe('TaskList — section collapse/expand', () => {
@@ -420,6 +468,34 @@ describe('TaskList — section collapse/expand', () => {
 
     await waitFor(() =>
       expect(screen.queryByText('Weekly chore')).not.toBeInTheDocument()
+    )
+  })
+
+  it('expands a default-collapsed section with tasks on the first click', async () => {
+    const d = new Date()
+    d.setDate(d.getDate() + 10)
+    const due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    vi.mocked(api.fetchTasks).mockResolvedValue([{ ...baseTask, due_date: due }])
+    render(<TaskList />)
+    await waitFor(() => screen.getByText('Next Week'))
+    expect(screen.queryByText('Weekly chore')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Next Week'))
+
+    await waitFor(() => expect(screen.getByText('Weekly chore')).toBeInTheDocument())
+  })
+
+  it('collapses an empty default-expanded section on the first click', async () => {
+    vi.mocked(api.fetchTasks).mockResolvedValue([{ ...baseTask, due_date: null }])
+    render(<TaskList />)
+    await waitFor(() => screen.getByText('Overdue'))
+    expect(screen.getAllByText('No tasks in this section').length).toBeGreaterThan(0)
+    const before = screen.getAllByText('No tasks in this section').length
+
+    fireEvent.click(screen.getByText('Overdue'))
+
+    await waitFor(() =>
+      expect(screen.queryAllByText('No tasks in this section').length).toBe(before - 1)
     )
   })
 })

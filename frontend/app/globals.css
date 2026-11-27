@@ -214,29 +214,34 @@ tr:hover td { background: var(--color-row-hover); }
 }
 .toolbar label { font-size: .875rem; color: var(--color-text-muted); }
 
-/* ── FullCalendar overrides ── */
-.fc { font-size: .85rem; }
-.fc .fc-button { background: #3b82f6 !important; border-color: #3b82f6 !important; }
-.fc .fc-button:hover { background: #2563eb !important; }
-.fc .fc-button-active { background: #1d4ed8 !important; border-color: #1d4ed8 !important; }
-.fc .fc-today-button { background: #64748b !important; border-color: #64748b !important; }
-.fc .fc-daygrid-day.fc-day-today { background: #eff6ff; }
-.fc-event { cursor: pointer; font-size: .78rem !important; border: none !important; }
+/* ── FullCalendar (v7 classic theme) ──
+   v7 uses hashed class names, so styling is done via its palette variables.
+   Set on the wrapper so they win over the palette's :root defaults. */
+.calendar-fc {
+  font-size: .85rem;
+  --fc-classic-button: #3b82f6;
+  --fc-classic-button-border: #3b82f6;
+  --fc-classic-button-strong: #1d4ed8;
+  --fc-classic-button-strong-border: #1d4ed8;
+  --fc-classic-button-outline: #3b82f680;
+  --fc-classic-primary: #3b82f6;
+  --fc-classic-today: #eff6ff;
+  --fc-classic-background: var(--color-surface);
+  --fc-classic-foreground: var(--color-text);
+  --fc-classic-muted-foreground: var(--color-text-dim);
+  --fc-classic-border: var(--color-border);
+}
 
 /* ── FullCalendar dark mode ── */
-html[data-theme='dark'] .fc .fc-daygrid-day.fc-day-today { background: rgba(59,130,246,.15); }
-html[data-theme='dark'] .fc-theme-standard td,
-html[data-theme='dark'] .fc-theme-standard th { border-color: var(--color-border); }
-html[data-theme='dark'] .fc-theme-standard .fc-scrollgrid { border-color: var(--color-border); background: var(--color-surface); }
-html[data-theme='dark'] .fc .fc-daygrid-day-number,
-html[data-theme='dark'] .fc .fc-col-header-cell-cushion { color: var(--color-text); }
-html[data-theme='dark'] .fc .fc-day-other .fc-daygrid-day-number { color: var(--color-text-dim); }
-html[data-theme='dark'] .fc .fc-list-day-cushion { background: var(--color-section-bg); }
-html[data-theme='dark'] .fc .fc-list-event:hover td { background: var(--color-row-hover); }
-html[data-theme='dark'] .fc .fc-list-empty { background: var(--color-surface); color: var(--color-text-dim); }
-html[data-theme='dark'] .fc .fc-list-event td { border-color: var(--color-border); color: var(--color-text); }
-html[data-theme='dark'] .fc .fc-list-day-text,
-html[data-theme='dark'] .fc .fc-list-day-side-text { color: var(--color-text); }
+html[data-theme='dark'] .calendar-fc {
+  --fc-classic-today: rgba(59,130,246,.15);
+  --fc-classic-highlight: #3b82f633;
+  --fc-classic-faint: #ffffff0A;
+  --fc-classic-muted: var(--color-row-hover);
+  --fc-classic-strong: #ffffff24;
+  --fc-classic-faint-foreground: var(--color-text-dim);
+  --fc-classic-strong-border: var(--color-border);
+}
 
 /* ── Inline-editable cell affordance ── */
 .editable-cell { cursor: pointer; border-bottom: 1px dashed transparent; }

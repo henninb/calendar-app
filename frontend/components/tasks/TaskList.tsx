@@ -28,6 +28,13 @@ interface PanelState {
   task: Task | null
 }
 
+// Sections ordered by due date (oldest → newest), ties by created_at, ignoring manual drag order.
+const DATE_SORTED_SECTIONS = new Set(['overdue', 'today', 'this_week', 'next_week', 'later'])
+
+// Overdue and Today start expanded; every other section starts collapsed.
+// Shared by the render and the toggle so the first click always flips what's on screen.
+const isDefaultCollapsed = (key: string) => key !== 'overdue' && key !== 'today'
+
 export default function TaskList() {
   const [tasks, setTasks]                   = useState<Task[]>([])
   const [persons, setPersons]               = useState<Person[]>([])
@@ -200,8 +207,12 @@ export default function TaskList() {
       }
     }
     for (const key of Object.keys(result)) {
-      result[key].sort((a, b) =>
-        (a.order ?? 0) - (b.order ?? 0) || (a.created_at ?? '').localeCompare(b.created_at ?? '')
+      result[key].sort(DATE_SORTED_SECTIONS.has(key)
+        ? (a, b) =>
+            (a.due_date ?? '').localeCompare(b.due_date ?? '') ||
+            (a.created_at ?? '').localeCompare(b.created_at ?? '')
+        : (a, b) =>
+            (a.order ?? 0) - (b.order ?? 0) || (a.created_at ?? '').localeCompare(b.created_at ?? '')
       )
     }
     return result
@@ -216,9 +227,9 @@ export default function TaskList() {
     setSortDir(dir)
   }, [])
 
-  const toggleSection = useCallback((key: string, isEmpty: boolean) =>
+  const toggleSection = useCallback((key: string) =>
     setCollapsedSections(p => {
-      const current = p[key] !== undefined ? p[key] : isEmpty
+      const current = p[key] !== undefined ? p[key] : isDefaultCollapsed(key)
       return { ...p, [key]: !current }
     }),
   [])
@@ -536,7 +547,7 @@ export default function TaskList() {
             if (hideWhenEmpty && isEmpty) return null
             const isCollapsed = collapsedSections[key] !== undefined
               ? collapsedSections[key]
-              : key !== 'overdue' && key !== 'today'
+              : isDefaultCollapsed(key)
             return (
               <TaskSection
                 key={key}
@@ -544,7 +555,7 @@ export default function TaskList() {
                 label={label}
                 tasks={sectionTasks}
                 collapsed={isCollapsed}
-                onToggleCollapse={() => toggleSection(key, isEmpty)}
+                onToggleCollapse={() => toggleSection(key)}
                 expandedCards={expandedCards}
                 onToggleExpand={toggleExpand}
                 onEdit={openEdit}

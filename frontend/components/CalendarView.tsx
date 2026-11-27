@@ -1,11 +1,15 @@
 'use client'
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import FullCalendar from '@fullcalendar/react'
-import dayGridPlugin from '@fullcalendar/daygrid'
-import listPlugin from '@fullcalendar/list'
-import interactionPlugin from '@fullcalendar/interaction'
+import type { EventClickInfo } from '@fullcalendar/react'
+import classicThemePlugin from '@fullcalendar/react/themes/classic'
+import dayGridPlugin from '@fullcalendar/react/daygrid'
+import listPlugin from '@fullcalendar/react/list'
+import interactionPlugin from '@fullcalendar/react/interaction'
+import '@fullcalendar/react/skeleton.css'
+import '@fullcalendar/react/themes/classic/theme.css'
+import '@fullcalendar/react/themes/classic/palette.css'
 import { fetchOccurrences, fetchCategories, updateOccurrence, deleteOccurrence, createEvent } from '@/lib/api'
-import type { EventClickArg } from '@fullcalendar/core'
 import EventPanel from '@/components/EventPanel'
 import CalendarActions from '@/components/CalendarActions'
 
@@ -83,7 +87,7 @@ export default function CalendarView() {
     setPanelOpen(false)
   }, [])
 
-  const handleEventClick = (arg: EventClickArg) =>
+  const handleEventClick = (arg: EventClickInfo) =>
     setSelected((arg.event.extendedProps as { occ: CalOccurrence }).occ)
 
   useEffect(() => {
@@ -127,9 +131,9 @@ export default function CalendarView() {
   return (
     <div>
       <CalendarActions />
-      <div className="card">
+      <div className="card calendar-fc">
         <FullCalendar
-          plugins={[dayGridPlugin, listPlugin, interactionPlugin]}
+          plugins={[classicThemePlugin, dayGridPlugin, listPlugin, interactionPlugin]}
           initialView="dayGridMonth"
           headerToolbar={{ left: 'prev,next today', center: 'title', right: 'dayGridMonth,listMonth' }}
           events={events}
