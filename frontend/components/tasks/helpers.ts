@@ -45,6 +45,25 @@ export function quadrantOf(t: { important?: boolean | null; urgent?: boolean | n
 }
 export type RecurrenceOption = 'none' | 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'semiannual' | 'yearly'
 
+export const RECURRENCE_OPTIONS: { value: RecurrenceOption; label: string }[] = [
+  { value: 'none',       label: 'One-time' },
+  { value: 'daily',      label: 'Daily' },
+  { value: 'weekly',     label: 'Weekly' },
+  { value: 'biweekly',   label: 'Biweekly' },
+  { value: 'monthly',    label: 'Monthly' },
+  { value: 'bimonthly',  label: 'Every 2 Months' },
+  { value: 'quarterly',  label: 'Every 3 Months' },
+  { value: 'semiannual', label: 'Every 6 Months' },
+  { value: 'yearly',     label: 'Yearly' },
+]
+
+/** Recurrences that land on a fixed day of the month (and month, for yearly). */
+export const ANCHOR_RECURRENCES: RecurrenceOption[] = ['monthly', 'bimonthly', 'quarterly', 'semiannual', 'yearly']
+
+export function recurrenceLabel(r: RecurrenceOption | null | undefined): string {
+  return RECURRENCE_OPTIONS.find(o => o.value === (r ?? 'none'))?.label ?? String(r)
+}
+
 export interface Category {
   id: number
   name: string
@@ -214,11 +233,33 @@ export function undoDescription(title: string, data: Partial<Task>): string {
   if (data.status === 'todo')        return `"${title}" reopened`
   if ('title' in data)               return `"${title}" renamed`
   if ('category_id' in data)         return `Category changed on "${title}"`
+  if ('recurrence' in data)          return `Recurrence changed on "${title}"`
   if ('due_date' in data)            return `Due date changed on "${title}"`
   if ('assignee_id' in data)         return `Assignee changed on "${title}"`
   if ('important' in data || 'urgent' in data) return `Importance/urgency changed on "${title}"`
   if ('estimated_minutes' in data)   return `Duration changed on "${title}"`
   return `"${title}" updated`
+}
+
+/**
+ * Patch for changing a task's recurrence, applying the same anchor rules as the edit panel:
+ * switching to a fixed-day recurrence fills a missing anchor from the due date; switching to
+ * an interval recurrence clears it. Only keys that actually change are included, so undo
+ * reverts exactly what was touched.
+ */
+export function recurrencePatch(task: Task, r: RecurrenceOption): Partial<Task> {
+  const patch: Partial<Task> = { recurrence: r }
+  if (ANCHOR_RECURRENCES.includes(r)) {
+    if (task.due_date) {
+      const [, month, day] = task.due_date.split('-').map(n => parseInt(n, 10))
+      if (task.recurrence_anchor_day == null) patch.recurrence_anchor_day = day
+      if (r === 'yearly' && task.recurrence_anchor_month == null) patch.recurrence_anchor_month = month
+    }
+  } else {
+    if (task.recurrence_anchor_day != null)   patch.recurrence_anchor_day = null
+    if (task.recurrence_anchor_month != null) patch.recurrence_anchor_month = null
+  }
+  return patch
 }
 
 export function reversePayload(prior: Partial<Task>, data: Partial<Task>): Partial<Task> {

@@ -94,12 +94,12 @@ describe('TaskCard — basic rendering', () => {
 
   it('renders a recurrence badge when recurrence is set', () => {
     renderCard({ recurrence: 'weekly' })
-    expect(screen.getByText('↻ weekly')).toBeInTheDocument()
+    expect(screen.getByText('↻ Weekly')).toBeInTheDocument()
   })
 
-  it('renders onetime badge when recurrence is none', () => {
+  it('renders One-time badge when recurrence is none', () => {
     renderCard({ recurrence: 'none' })
-    expect(screen.getByText('onetime')).toBeInTheDocument()
+    expect(screen.getByText('One-time')).toBeInTheDocument()
   })
 })
 
@@ -580,6 +580,73 @@ describe('TaskCard — inline category editing', () => {
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' })
     expect(cbs.onPatchTask).not.toHaveBeenCalled()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+})
+
+// ── Inline recurrence editing ─────────────────────────────────────────────────
+
+describe('TaskCard — inline recurrence editing', () => {
+  it('clicking the badge opens a recurrence select showing the current value', () => {
+    renderCard({ recurrence: 'weekly' })
+    fireEvent.click(screen.getByText('↻ Weekly'))
+    expect(screen.getByRole('combobox', { name: 'Recurrence' })).toHaveValue('weekly')
+  })
+
+  it('does NOT open the editor for done or cancelled tasks', () => {
+    for (const status of ['done', 'cancelled']) {
+      const { unmount } = renderCard({ recurrence: 'weekly', status })
+      fireEvent.click(screen.getByText('↻ Weekly'))
+      expect(screen.queryByRole('combobox', { name: 'Recurrence' })).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('switching to an interval recurrence sends only the recurrence when no anchor is set', () => {
+    const { cbs } = renderCard({ recurrence: 'none' })
+    fireEvent.click(screen.getByText('One-time'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Recurrence' }), { target: { value: 'biweekly' } })
+    expect(cbs.onPatchTask).toHaveBeenCalledWith(1, { recurrence: 'biweekly' })
+    expect(screen.queryByRole('combobox', { name: 'Recurrence' })).not.toBeInTheDocument()
+  })
+
+  it('switching to monthly fills the anchor day from the due date', () => {
+    const { cbs } = renderCard({ recurrence: 'weekly', due_date: '2099-12-15' })
+    fireEvent.click(screen.getByText('↻ Weekly'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Recurrence' }), { target: { value: 'monthly' } })
+    expect(cbs.onPatchTask).toHaveBeenCalledWith(1, { recurrence: 'monthly', recurrence_anchor_day: 15 })
+  })
+
+  it('switching to yearly fills anchor day and month from the due date', () => {
+    const { cbs } = renderCard({ recurrence: 'none', due_date: '2099-03-07' })
+    fireEvent.click(screen.getByText('One-time'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Recurrence' }), { target: { value: 'yearly' } })
+    expect(cbs.onPatchTask).toHaveBeenCalledWith(1, {
+      recurrence: 'yearly', recurrence_anchor_day: 7, recurrence_anchor_month: 3,
+    })
+  })
+
+  it('keeps an existing anchor day when switching between fixed-day recurrences', () => {
+    const { cbs } = renderCard({ recurrence: 'monthly', recurrence_anchor_day: 31, due_date: '2099-12-15' })
+    fireEvent.click(screen.getByText('↻ Monthly'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Recurrence' }), { target: { value: 'quarterly' } })
+    expect(cbs.onPatchTask).toHaveBeenCalledWith(1, { recurrence: 'quarterly' })
+  })
+
+  it('switching to one-time clears existing anchors', () => {
+    const { cbs } = renderCard({ recurrence: 'yearly', recurrence_anchor_day: 7, recurrence_anchor_month: 3 })
+    fireEvent.click(screen.getByText('↻ Yearly'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Recurrence' }), { target: { value: 'none' } })
+    expect(cbs.onPatchTask).toHaveBeenCalledWith(1, {
+      recurrence: 'none', recurrence_anchor_day: null, recurrence_anchor_month: null,
+    })
+  })
+
+  it('pressing Escape closes the editor without saving', () => {
+    const { cbs } = renderCard({ recurrence: 'weekly' })
+    fireEvent.click(screen.getByText('↻ Weekly'))
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Recurrence' }), { key: 'Escape' })
+    expect(cbs.onPatchTask).not.toHaveBeenCalled()
+    expect(screen.queryByRole('combobox', { name: 'Recurrence' })).not.toBeInTheDocument()
   })
 })
 

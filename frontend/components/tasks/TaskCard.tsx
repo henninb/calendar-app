@@ -12,8 +12,9 @@ import { CSS } from '@dnd-kit/utilities'
 import {
   isOverdue, fmt, withAlpha, parseHumanMinutes, formatMinutes,
   STATUS_LABELS, STATUS_OPTIONS, getDaysBadge, QUADRANTS, quadrantOf,
+  RECURRENCE_OPTIONS, recurrenceLabel, recurrencePatch,
 } from './helpers'
-import type { Task, Subtask, Person, Category, TaskStatus } from './helpers'
+import type { Task, Subtask, Person, Category, TaskStatus, RecurrenceOption } from './helpers'
 import TwoMonthPicker from './TwoMonthPicker'
 
 const FIELDS = {
@@ -21,6 +22,7 @@ const FIELDS = {
   ASSIGNEE_ID:       'assignee_id',
   ESTIMATED_MINUTES: 'estimated_minutes',
   CATEGORY:          'category_id',
+  RECURRENCE:        'recurrence',
 } as const
 
 type FieldKey = typeof FIELDS[keyof typeof FIELDS]
@@ -921,15 +923,42 @@ export default function TaskCard({
             </span>
           )}
 
-          {task.recurrence && task.recurrence !== 'none' ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-600 border border-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20">
-              ↻ {task.recurrence}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-50 text-slate-500 border border-slate-200 dark:bg-slate-500/10 dark:text-slate-400 dark:border-slate-500/20">
-              onetime
-            </span>
-          )}
+          {editingField === FIELDS.RECURRENCE ? (
+            <select
+              autoFocus
+              aria-label="Recurrence"
+              defaultValue={task.recurrence ?? 'none'}
+              onChange={e => {
+                const r = e.target.value as RecurrenceOption
+                if (r !== (task.recurrence ?? 'none')) onPatchTask(task.id, recurrencePatch(task, r))
+                setEditingField(null)
+              }}
+              onBlur={() => setEditingField(null)}
+              onKeyDown={e => e.key === 'Escape' && setEditingField(null)}
+              className={`text-xs ${inlineCls}`}
+            >
+              {RECURRENCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          ) : (() => {
+            const recurring = !!task.recurrence && task.recurrence !== 'none'
+            const badgeCls = `inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border ${
+              recurring
+                ? 'bg-blue-50 text-blue-600 border-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20'
+                : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-500/10 dark:text-slate-400 dark:border-slate-500/20'
+            }`
+            const text = recurring ? `↻ ${recurrenceLabel(task.recurrence)}` : recurrenceLabel('none')
+            return isDimmed ? (
+              <span className={badgeCls}>{text}</span>
+            ) : (
+              <button
+                onClick={() => setEditingField(FIELDS.RECURRENCE)}
+                title="Click to change recurrence"
+                className={`${badgeCls} hover:border-blue-400 dark:hover:border-blue-400 transition-colors`}
+              >
+                {text}
+              </button>
+            )
+          })()}
         </div>
 
         <button

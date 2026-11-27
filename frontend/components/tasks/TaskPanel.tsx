@@ -2,19 +2,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { STATUS_OPTIONS, STATUS_LABELS, QUADRANTS, quadrantOf, fmt, localDate, parseHumanMinutes, formatMinutes } from './helpers'
 import type { Task, Person, Category, Subtask, TaskStatus, RecurrenceOption } from './helpers'
+import { RECURRENCE_OPTIONS, ANCHOR_RECURRENCES } from './helpers'
 import TwoMonthPicker from './TwoMonthPicker'
-
-const RECURRENCE_OPTIONS: { value: RecurrenceOption; label: string }[] = [
-  { value: 'none',       label: 'One-time' },
-  { value: 'daily',      label: 'Daily' },
-  { value: 'weekly',     label: 'Weekly' },
-  { value: 'biweekly',   label: 'Biweekly' },
-  { value: 'monthly',    label: 'Monthly' },
-  { value: 'bimonthly',  label: 'Every 2 Months' },
-  { value: 'quarterly',  label: 'Every 3 Months' },
-  { value: 'semiannual', label: 'Every 6 Months' },
-  { value: 'yearly',     label: 'Yearly' },
-]
 
 const fieldCls = `w-full px-3 py-2 text-sm rounded-lg
   bg-white dark:bg-slate-800
@@ -26,7 +15,6 @@ const fieldCls = `w-full px-3 py-2 text-sm rounded-lg
 
 const labelCls = 'block text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1.5'
 
-const ANCHOR_RECURRENCES: RecurrenceOption[] = ['monthly', 'bimonthly', 'quarterly', 'semiannual', 'yearly']
 
 interface TaskForm {
   title: string
