@@ -13,6 +13,7 @@ set -euo pipefail
 #       postgresql.bhenning.com/password
 #       gmail/brian.henning/client_id
 #       gmail/brian.henning/client_secret
+#       calendar.bhenning.com/api_key
 #
 # Storage strategy: hostPath volume on debian-k8s-worker-01
 #   /opt/calendar-app/token/  — Google OAuth token (persists across restarts)
@@ -40,6 +41,33 @@ require_cmd() { command -v "$1" &>/dev/null || die "'$1' is required but not fou
 require_cmd kubectl
 require_cmd gopass
 command -v docker &>/dev/null || command -v podman &>/dev/null || die "docker or podman is required"
+
+# Let pinentry prompt on this terminal; without GPG_TTY, gpg-agent often can't
+# ask for the passphrase and gopass reports "failed to decrypt".
+if [[ -z "${GPG_TTY:-}" ]] && tty -s; then
+    GPG_TTY=$(tty)
+    export GPG_TTY
+fi
+
+read_secret() {
+    local path="$1" value err errfile
+    errfile=$(mktemp)
+    if ! value=$(gopass show -o "$path" 2>"$errfile"); then
+        err=$(<"$errfile"); rm -f "$errfile"
+        die "cannot read gopass secret '$path': $err
+        Unlock GPG first (e.g. run: gopass show -o $path), then re-run this script."
+    fi
+    rm -f "$errfile"
+    [[ -n "$value" ]] || die "gopass secret '$path' is empty"
+    printf '%s' "$value"
+}
+
+info "Reading credentials from gopass"
+DB_USERNAME=$(read_secret postgresql.bhenning.com/username)
+DB_PASSWORD=$(read_secret postgresql.bhenning.com/password)
+GOOGLE_CLIENT_ID=$(read_secret gmail/brian.henning/client_id)
+GOOGLE_CLIENT_SECRET=$(read_secret gmail/brian.henning/client_secret)
+API_KEY=$(read_secret calendar.bhenning.com/api_key)
 
 # --- build image -------------------------------------------------------------
 
@@ -76,12 +104,8 @@ _purge_old_images "$WORKER_NODE"
 
 # --- read secrets ------------------------------------------------------------
 
-info "Reading credentials from gopass"
-DB_USERNAME=$(gopass show -o postgresql.bhenning.com/username)
-DB_PASSWORD=$(gopass show -o postgresql.bhenning.com/password)
-GOOGLE_CLIENT_ID=$(gopass show -o gmail/brian.henning/client_id)
-GOOGLE_CLIENT_SECRET=$(gopass show -o gmail/brian.henning/client_secret)
-API_KEY=$(gopass show -o calendar.bhenning.com/api_key)
+# Secrets are read during preflight (above) so a locked or broken gopass/GPG
+# setup fails fast, before the image build and node imports.
 
 # --- prepare hostPath dirs on the worker ------------------------------------
 

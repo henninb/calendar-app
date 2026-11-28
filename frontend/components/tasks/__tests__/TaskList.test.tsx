@@ -438,7 +438,26 @@ describe('TaskList — date ordering within sections', () => {
     expect(titles).toEqual(tasks.map(t => t.title))
   })
 
-  it('orders Today tasks by created date when due dates tie', async () => {
+  it('orders Today tasks by manual order when due dates tie', async () => {
+    // created_at is the reverse of manual order, so a pass proves manual order wins.
+    const tasks = ['2026-03-01', '2026-02-01', '2026-01-01'].map((created, i) => ({
+      ...baseTask,
+      id: 200 + i,
+      title: `Today task ${i}`,
+      recurrence: null,
+      due_date: todayPlus(0),
+      created_at: `${created}T00:00:00Z`,
+      order: i,
+    }))
+    vi.mocked(api.fetchTasks).mockResolvedValue([...tasks].reverse())
+    render(<TaskList />)
+    await waitFor(() => screen.getByText('Today task 0'))
+
+    const titles = screen.getAllByText(/^Today task \d$/).map(el => el.textContent)
+    expect(titles).toEqual(tasks.map(t => t.title))
+  })
+
+  it('orders Today tasks by created date when due dates and manual order tie', async () => {
     const tasks = ['2026-01-01', '2026-02-01', '2026-03-01'].map((created, i) => ({
       ...baseTask,
       id: 200 + i,
@@ -446,7 +465,7 @@ describe('TaskList — date ordering within sections', () => {
       recurrence: null,
       due_date: todayPlus(0),
       created_at: `${created}T00:00:00Z`,
-      order: 3 - i,
+      order: 0,
     }))
     vi.mocked(api.fetchTasks).mockResolvedValue([...tasks].reverse())
     render(<TaskList />)
@@ -1082,6 +1101,34 @@ describe('TaskList — reorderTasks', () => {
 
     await waitFor(() => expect(api.updateTask).toHaveBeenCalledWith(2, { order: 0 }))
     await waitFor(() => expect(api.updateTask).toHaveBeenCalledWith(1, { order: 1 }))
+  })
+
+  it('ignores a drag onto a task with a different due date in a date-sorted section', async () => {
+    vi.mocked(api.fetchTasks).mockResolvedValue([
+      task1,
+      { ...task2, due_date: '2020-01-08' },
+    ])
+    render(<TaskList />)
+    await waitFor(() => screen.getByText('Second chore'))
+
+    triggerDragEnd?.({ active: { id: 2 }, over: { id: 1 } })
+
+    await new Promise(r => setTimeout(r, 50))
+    expect(api.updateTask).not.toHaveBeenCalled()
+    const titles = screen.getAllByText(/^(Weekly chore|Second chore)$/).map(el => el.textContent)
+    expect(titles).toEqual(['Weekly chore', 'Second chore'])
+  })
+
+  it('keeps a same-date drag in place instead of snapping back', async () => {
+    render(<TaskList />)
+    await waitFor(() => screen.getByText('Second chore'))
+
+    triggerDragEnd?.({ active: { id: 2 }, over: { id: 1 } })
+
+    await waitFor(() => {
+      const titles = screen.getAllByText(/^(Weekly chore|Second chore)$/).map(el => el.textContent)
+      expect(titles).toEqual(['Second chore', 'Weekly chore'])
+    })
   })
 
   it('shows an error banner when the reorder API call fails', async () => {

@@ -149,6 +149,8 @@ interface TaskSectionProps {
   onDeleteSubtask: (taskId: number, subtaskId: number) => void
   onReorderSubtasks: (taskId: number, subtasks: Subtask[]) => void
   onReorderTasks: (tasks: Task[]) => void
+  /** Only allow a drop onto a task with the same due date (for date-sorted sections). */
+  sameDateReorderOnly?: boolean
   persons: Person[]
   categories: Category[]
   dismissingIds?: Set<number>
@@ -172,6 +174,7 @@ export default function TaskSection({
   onDeleteSubtask,
   onReorderSubtasks,
   onReorderTasks,
+  sameDateReorderOnly = false,
   persons,
   categories,
   dismissingIds = new Set(),
@@ -192,8 +195,9 @@ export default function TaskSection({
     const oldIndex = tasks.findIndex(t => t.id === active.id)
     const newIndex = tasks.findIndex(t => t.id === over.id)
     if (oldIndex === -1 || newIndex === -1) return
+    if (sameDateReorderOnly && tasks[oldIndex].due_date !== tasks[newIndex].due_date) return
     onReorderTasks(arrayMove(tasks, oldIndex, newIndex))
-  }, [tasks, onReorderTasks])
+  }, [tasks, onReorderTasks, sameDateReorderOnly])
 
   return (
     <div className="mb-3">

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 import pytest
-from app.models import Category, Task, TaskRecurrence, TaskStatus
+from app.models import (
+    Category, Event, Occurrence, OccurrenceStatus, Priority, Task, TaskRecurrence, TaskStatus,
+)
+from app.services.task_generation import generate_pending_tasks
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -244,6 +247,52 @@ def test_delete_task(client: TestClient, task: dict) -> None:
     resp = client.delete(f"/api/tasks/{task['id']}")
     assert resp.status_code == 204
     assert client.get(f"/api/tasks/{task['id']}").status_code == 404
+
+
+def test_delete_recurring_task_creates_no_successor(
+    client: TestClient, db: Session, recurring_task: dict
+) -> None:
+    resp = client.delete(f"/api/tasks/{recurring_task['id']}")
+    assert resp.status_code == 204
+    db.expire_all()
+    assert db.query(Task).count() == 0
+
+
+def _event_task(db: Session, category: Category, occ_status=OccurrenceStatus.upcoming) -> tuple[Task, Occurrence]:
+    occ_date = date.today() + timedelta(days=3)
+    event = Event(
+        title="Pay water bill", category_id=category.id, dtstart=occ_date,
+        priority=Priority.medium, is_active=True, generates_tasks=True, reminder_days=[7],
+    )
+    db.add(event)
+    db.flush()
+    occ = Occurrence(event_id=event.id, occurrence_date=occ_date, status=occ_status)
+    db.add(occ)
+    db.flush()
+    task = Task(occurrence_id=occ.id, title=event.title, due_date=occ_date)
+    db.add(task)
+    db.commit()
+    return task, occ
+
+
+def test_delete_event_task_is_not_regenerated(
+    client: TestClient, db: Session, category: Category
+) -> None:
+    task, occ = _event_task(db, category)
+    assert client.delete(f"/api/tasks/{task.id}").status_code == 204
+    db.expire_all()
+    assert db.get(Occurrence, occ.id).status == OccurrenceStatus.skipped
+    assert generate_pending_tasks(db) == 0
+    assert db.query(Task).count() == 0
+
+
+def test_delete_event_task_keeps_completed_occurrence_status(
+    client: TestClient, db: Session, category: Category
+) -> None:
+    task, occ = _event_task(db, category, OccurrenceStatus.completed)
+    assert client.delete(f"/api/tasks/{task.id}").status_code == 204
+    db.expire_all()
+    assert db.get(Occurrence, occ.id).status == OccurrenceStatus.completed
 
 
 def test_delete_task_not_found(client: TestClient) -> None:

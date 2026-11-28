@@ -28,7 +28,8 @@ interface PanelState {
   task: Task | null
 }
 
-// Sections ordered by due date (oldest → newest), ties by created_at, ignoring manual drag order.
+// Sections ordered by due date (oldest → newest). Tasks sharing a date keep their manual drag
+// order, then fall back to created_at. Drags across different dates are ignored (see TaskSection).
 const DATE_SORTED_SECTIONS = new Set(['overdue', 'today', 'this_week', 'next_week', 'later'])
 
 // Overdue and Today start expanded; every other section starts collapsed.
@@ -210,6 +211,7 @@ export default function TaskList() {
       result[key].sort(DATE_SORTED_SECTIONS.has(key)
         ? (a, b) =>
             (a.due_date ?? '').localeCompare(b.due_date ?? '') ||
+            (a.order ?? 0) - (b.order ?? 0) ||
             (a.created_at ?? '').localeCompare(b.created_at ?? '')
         : (a, b) =>
             (a.order ?? 0) - (b.order ?? 0) || (a.created_at ?? '').localeCompare(b.created_at ?? '')
@@ -566,6 +568,7 @@ export default function TaskList() {
                 onDeleteSubtask={deleteSubtaskCb}
                 onReorderSubtasks={reorderSubtasks}
                 onReorderTasks={reorderTasks}
+                sameDateReorderOnly={DATE_SORTED_SECTIONS.has(key)}
                 persons={persons}
                 categories={categories}
                 dismissingIds={dismissingIds}

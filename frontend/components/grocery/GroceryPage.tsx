@@ -50,7 +50,7 @@ export default function GroceryPage() {
       </div>
 
       {subTab === 'lists' && (
-        <GroceryLists stores={stores} catalogItems={catalogItems} />
+        <GroceryLists stores={stores} catalogItems={catalogItems} onCatalogChange={loadShared} />
       )}
       {subTab === 'onhand' && (
         <OnHandView catalogItems={catalogItems} stores={stores} onCatalogChange={loadShared} />

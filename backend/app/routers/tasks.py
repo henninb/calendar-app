@@ -12,7 +12,7 @@ from ..crud import (
     get_or_404, load_task, TASK_LOAD_OPTIONS,
 )
 from ..database import get_db
-from ..models import Category, Subtask, Task, TaskStatus
+from ..models import Category, Occurrence, OccurrenceStatus, Subtask, Task, TaskStatus
 from ..schemas import SubtaskCreate, SubtaskOut, SubtaskUpdate, TaskCreate, TaskOut, TaskUpdate
 from ..services.task_generation import spawn_recurring_task
 
@@ -172,6 +172,13 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db)) -
 @router.delete("/{task_id}", status_code=204)
 def delete_task(task_id: int, db: Session = Depends(get_db)) -> None:
     task = get_or_404(db, Task, task_id, "Task not found")
+    # A task generated from a calendar event is re-created by generate_pending_tasks for any
+    # upcoming occurrence that has no task. Skip the occurrence so deleting really removes it.
+    if task.occurrence_id is not None:
+        occ = db.get(Occurrence, task.occurrence_id)
+        if occ is not None and occ.status == OccurrenceStatus.upcoming:
+            occ.status = OccurrenceStatus.skipped
+            log.info("Skipped occurrence %d after deleting its task %d", occ.id, task.id)
     log.info("Deleted task %d (%s)", task.id, task.title)
     db.delete(task)
     db.commit()

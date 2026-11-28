@@ -10,6 +10,7 @@ vi.mock('@/lib/api', () => ({
   addGroceryListItem:    vi.fn(),
   updateGroceryListItem: vi.fn(),
   removeGroceryListItem: vi.fn(),
+  createGroceryItem:     vi.fn(),
 }))
 
 import * as api from '@/lib/api'
@@ -29,7 +30,8 @@ const LIST: GroceryList = {
 const CATALOG: CatalogItem[] = [
   { id: 101, name: 'Apples',  default_unit: 'each' },
   { id: 102, name: 'Bananas', default_unit: 'lb' },
-  { id: 103, name: 'Carrots', default_unit: 'each' },
+  { id: 103, name: 'Carrots', default_unit: 'each', price: '0.89' },
+  { id: 104, name: 'Baby Carrots', default_unit: 'bag' },
 ]
 
 beforeEach(() => {
@@ -146,56 +148,6 @@ describe('GroceryListDetail — advance status', () => {
         1, expect.objectContaining({ status: 'completed' })
       )
     )
-  })
-})
-
-describe('GroceryListDetail — add item panel', () => {
-  it('opens add item panel when FAB is clicked', () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    expect(screen.getByRole('heading', { name: 'Add Item' })).toBeInTheDocument()
-  })
-
-  it('does not show FAB or add panel for a completed list', () => {
-    const completedList: GroceryList = { ...LIST, status: 'completed' }
-    render(<GroceryListDetail list={completedList} catalogItems={CATALOG} onBack={vi.fn()} />)
-    expect(screen.queryByTitle('Add item')).not.toBeInTheDocument()
-  })
-
-  it('shows message when catalog is empty', () => {
-    render(<GroceryListDetail list={LIST} catalogItems={[]} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    expect(screen.getByText(/No catalog items yet/)).toBeInTheDocument()
-  })
-
-  it('calls addGroceryListItem when a catalog item is selected and Add Item is clicked', async () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    fireEvent.change(screen.getByPlaceholderText('Search catalog…'), { target: { value: 'Carrots' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Item' }))
-    await waitFor(() =>
-      expect(api.addGroceryListItem).toHaveBeenCalledWith(
-        1, { item_id: 103, quantity: '1', unit: 'each', price: null }
-      )
-    )
-  })
-
-  it('shows error when addGroceryListItem fails', async () => {
-    vi.mocked(api.addGroceryListItem).mockRejectedValue(new Error('Add failed'))
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    fireEvent.change(screen.getByPlaceholderText('Search catalog…'), { target: { value: 'Carrots' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Item' }))
-    await waitFor(() => expect(screen.getByText('Add failed')).toBeInTheDocument())
-  })
-
-  it('closes panel on backdrop click', () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    expect(screen.getByRole('heading', { name: 'Add Item' })).toBeInTheDocument()
-    fireEvent.click(document.querySelector('.fixed.inset-0')!)
-    const panel = document.querySelector('.translate-x-full')
-    expect(panel).toBeInTheDocument()
   })
 })
 
@@ -326,65 +278,6 @@ describe('GroceryListDetail — reload error', () => {
   })
 })
 
-describe('GroceryListDetail — ItemCombobox interactions', () => {
-  it('clears item_id when combobox input is emptied', async () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    const combobox = screen.getByPlaceholderText('Search catalog…')
-    fireEvent.change(combobox, { target: { value: 'Apples' } })
-    fireEvent.change(combobox, { target: { value: '' } })
-    // Add Item button should remain disabled (no item_id selected)
-    expect(screen.getByRole('button', { name: 'Add Item' })).toBeDisabled()
-  })
-
-  it('resets combobox text to selected item name on blur', async () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    const combobox = screen.getByPlaceholderText('Search catalog…')
-    // Select Apples so item_id is set, then type something different
-    fireEvent.change(combobox, { target: { value: 'Apples' } })
-    fireEvent.change(combobox, { target: { value: 'xyz' } })
-    // Blur → resets to the current value's name ('Apples')
-    fireEvent.blur(combobox)
-    expect((combobox as HTMLInputElement).value).toBe('Apples')
-  })
-})
-
-describe('GroceryListDetail — add item panel input interactions', () => {
-  it('updates quantity field when changed', async () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    fireEvent.change(screen.getByPlaceholderText('Search catalog…'), { target: { value: 'Carrots' } })
-    const qtyInput = screen.getByPlaceholderText('1')
-    fireEvent.change(qtyInput, { target: { value: '3' } })
-    expect((qtyInput as HTMLInputElement).value).toBe('3')
-  })
-
-  it('submits via Enter key in the price input', async () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    fireEvent.change(screen.getByPlaceholderText('Search catalog…'), { target: { value: 'Carrots' } })
-    const priceInput = screen.getByPlaceholderText('Optional')
-    fireEvent.change(priceInput, { target: { value: '1.99' } })
-    fireEvent.keyDown(priceInput, { key: 'Enter' })
-    await waitFor(() =>
-      expect(api.addGroceryListItem).toHaveBeenCalledWith(
-        1, expect.objectContaining({ item_id: 103, price: '1.99' })
-      )
-    )
-  })
-})
-
-describe('GroceryListDetail — add panel Escape key', () => {
-  it('closes the add panel when Escape is pressed', () => {
-    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
-    fireEvent.click(screen.getByTitle('Add item'))
-    expect(screen.getByRole('heading', { name: 'Add Item' })).toBeInTheDocument()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(document.querySelector('.translate-x-full')).toBeInTheDocument()
-  })
-})
-
 describe('GroceryListDetail — ItemRow edit mode interactions', () => {
   it('updates unit select while in edit mode', () => {
     render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
@@ -435,5 +328,140 @@ describe('GroceryListDetail — ItemRow edit mode interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     // The component should not crash and the save button should reappear (editing remains)
     await waitFor(() => expect(api.updateGroceryListItem).toHaveBeenCalled())
+  })
+})
+
+// ── Quick-add bar ─────────────────────────────────────────────────────────────
+
+describe('GroceryListDetail — quick-add bar', () => {
+  const box = () => screen.getByRole('combobox', { name: 'Add item' })
+  const options = () => screen.getAllByRole('option').map(o => o.textContent)
+
+  it('is hidden for a completed list', () => {
+    render(<GroceryListDetail list={{ ...LIST, status: 'completed' }} catalogItems={CATALOG} onBack={vi.fn()} />)
+    expect(screen.queryByRole('combobox', { name: 'Add item' })).not.toBeInTheDocument()
+  })
+
+  it('matches case-insensitively, prefix matches first', () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'carr' } })
+    const opts = options()
+    expect(opts[0]).toMatch(/^Carrots/)
+    expect(opts[1]).toMatch(/^Baby Carrots/)
+  })
+
+  it('Enter adds the top match with catalog defaults and clears the box', async () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'carr' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() =>
+      expect(api.addGroceryListItem).toHaveBeenCalledWith(1, { item_id: 103, quantity: '1', unit: 'each', price: '0.89' })
+    )
+    expect((box() as HTMLInputElement).value).toBe('')
+  })
+
+  it('ArrowDown then Enter adds the second match', async () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'carr' } })
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() =>
+      expect(api.addGroceryListItem).toHaveBeenCalledWith(1, expect.objectContaining({ item_id: 104, unit: 'bag' }))
+    )
+  })
+
+  it('clicking a suggestion adds it', async () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'baby' } })
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Baby Carrots/ }))
+    await waitFor(() => expect(api.addGroceryListItem).toHaveBeenCalledWith(1, expect.objectContaining({ item_id: 104 })))
+  })
+
+  it('appends the returned row without a reload', async () => {
+    vi.mocked(api.addGroceryListItem).mockResolvedValue({
+      id: 12, item_id: 103, status: 'needed', quantity: '1', unit: 'each', price: '0.89', item: { name: 'Carrots' },
+    })
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'Carrots' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove Carrots' })).toBeInTheDocument())
+    expect(api.fetchGroceryList).not.toHaveBeenCalled()
+  })
+
+  it('adding an item already on the list bumps its quantity and un-checks it', async () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'banan' } })
+    expect(screen.getByRole('option', { name: /Bananas/ })).toHaveTextContent('on list · 1 → 2')
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() =>
+      expect(api.updateGroceryListItem).toHaveBeenCalledWith(1, 102, { quantity: '2', status: 'needed' })
+    )
+    expect(api.addGroceryListItem).not.toHaveBeenCalled()
+  })
+
+  it('two rapid adds of a new item create once, then bump', async () => {
+    vi.mocked(api.addGroceryListItem).mockResolvedValue({
+      id: 12, item_id: 103, status: 'needed', quantity: '1', unit: 'each', price: null, item: { name: 'Carrots' },
+    })
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'Carrots' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    fireEvent.change(box(), { target: { value: 'Carrots' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() =>
+      expect(api.updateGroceryListItem).toHaveBeenCalledWith(1, 103, { quantity: '2', status: 'needed' })
+    )
+    expect(api.addGroceryListItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Create for an unknown name and creates then adds it', async () => {
+    vi.mocked(api.createGroceryItem).mockResolvedValue({ id: 200, name: 'Oat Milk', default_unit: 'each', price: null })
+    const onCatalogChange = vi.fn()
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} onCatalogChange={onCatalogChange} />)
+    fireEvent.change(box(), { target: { value: 'Oat Milk' } })
+    expect(options()).toEqual(['+ Create “Oat Milk”'])
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() => expect(api.addGroceryListItem).toHaveBeenCalledWith(1, expect.objectContaining({ item_id: 200 })))
+    expect(api.createGroceryItem).toHaveBeenCalledWith({ name: 'Oat Milk', default_unit: 'each' })
+    expect(onCatalogChange).toHaveBeenCalled()
+  })
+
+  it('does not offer Create when the name matches a catalog item (any case)', () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'apples' } })
+    expect(options().some(o => o?.includes('Create'))).toBe(false)
+  })
+
+  it('Escape clears the box', () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'carr' } })
+    fireEvent.keyDown(box(), { key: 'Escape' })
+    expect((box() as HTMLInputElement).value).toBe('')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  })
+
+  it('shows an error banner when adding fails', async () => {
+    vi.mocked(api.addGroceryListItem).mockRejectedValue(new Error('Add failed'))
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'Carrots' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByText('Add failed')).toBeInTheDocument())
+  })
+
+  it('shows an error banner when creating fails', async () => {
+    vi.mocked(api.createGroceryItem).mockRejectedValue(new Error('Item with this name already exists'))
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    fireEvent.change(box(), { target: { value: 'Kale' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByText('Item with this name already exists')).toBeInTheDocument())
+    expect(api.addGroceryListItem).not.toHaveBeenCalled()
+  })
+})
+
+describe('GroceryListDetail — remove button', () => {
+  it('is always visible (not hover-only) and labelled per item', () => {
+    render(<GroceryListDetail list={LIST} catalogItems={CATALOG} onBack={vi.fn()} />)
+    const btn = screen.getByRole('button', { name: 'Remove Apples' })
+    expect(btn.className).not.toMatch(/opacity-0/)
   })
 })

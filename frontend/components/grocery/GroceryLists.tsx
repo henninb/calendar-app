@@ -26,9 +26,10 @@ interface PanelState {
 interface GroceryListsProps {
   stores: Store[]
   catalogItems: CatalogItem[]
+  onCatalogChange?: () => void
 }
 
-export default function GroceryLists({ stores, catalogItems }: GroceryListsProps) {
+export default function GroceryLists({ stores, catalogItems, onCatalogChange }: GroceryListsProps) {
   const [lists, setLists]               = useState<GroceryList[]>([])
   const [statusFilter, setStatusFilter] = useState('')
   const [selectedId, setSelectedId]     = useState<number | null>(null)
@@ -91,6 +92,7 @@ export default function GroceryLists({ stores, catalogItems }: GroceryListsProps
         catalogItems={catalogItems}
         onBack={() => setSelectedId(null)}
         onListChanged={handleListChanged}
+        onCatalogChange={onCatalogChange}
       />
     )
   }
